@@ -63,3 +63,37 @@ export async function migrar(bd: Bd, sql: string): Promise<void> {
     await tx.consulta(sql);
   });
 }
+
+/**
+ * Versión de la estructura de datos del prototipo. Si la base viene de una versión anterior (otras columnas
+ * u otra forma de los documentos), al arrancar se borran los esquemas de los servicios y se vuelven a crear
+ * con los datos de demostración. Subir este número solo cuando un cambio no sea compatible con los datos.
+ */
+export const VERSION_DATOS = 2;
+const ESQUEMAS = 'bus, seguridad, clientes, captacion, colocacion, operaciones, finanzas, riesgos, almacen, dw';
+
+export async function asegurarVersionDatos(): Promise<void> {
+  const cliente = new pg.Client({
+    connectionString: process.env.DATABASE_URL ?? 'postgres://erp:erp@localhost:5433/erp',
+    ssl: process.env.PGSSL === '1' ? { rejectUnauthorized: false } : undefined,
+  });
+  await cliente.connect();
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query('SELECT pg_advisory_xact_lock(7243)'); // los contenedores arrancan a la vez
+    await cliente.query('CREATE TABLE IF NOT EXISTS public.version_datos (version INT NOT NULL)');
+    const actual = (await cliente.query('SELECT max(version) AS v FROM public.version_datos')).rows[0]?.v ?? 0;
+    if (actual < VERSION_DATOS) {
+      console.warn(`[arranque] datos en versión ${actual}; se recrean los esquemas para la versión ${VERSION_DATOS}`);
+      await cliente.query(`DROP SCHEMA IF EXISTS ${ESQUEMAS} CASCADE`);
+      await cliente.query('DELETE FROM public.version_datos');
+      await cliente.query('INSERT INTO public.version_datos (version) VALUES ($1)', [VERSION_DATOS]);
+    }
+    await cliente.query('COMMIT');
+  } catch (error) {
+    await cliente.query('ROLLBACK');
+    throw error;
+  } finally {
+    await cliente.end();
+  }
+}
