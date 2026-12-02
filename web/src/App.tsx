@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { guardarSesion, sesionGuardada } from './api.ts';
 import type { Rol, Usuario } from './api.ts';
-import { etiqueta } from './ui.tsx';
+import { Icono, etiqueta, nombreRol, pesos } from './ui.tsx';
 import Login from './vistas/Login.tsx';
 import MisProductos from './vistas/MisProductos.tsx';
 import Clientes from './vistas/Clientes.tsx';
@@ -34,11 +34,10 @@ const VISTAS: Vista[] = [
   { id: 'plataforma', titulo: 'Plataforma cloud', dominio: 'Infraestructura · Canales', casos: 'UC-016, UC-017, UC-020', roles: ['admin_ti'], componente: () => <Plataforma /> },
 ];
 
-const NOMBRE_ROL: Record<Rol, string> = {
-  cliente: 'Cliente', asesor: 'Asesor comercial', cajero: 'Cajero', analista: 'Analista de crédito', gerente: 'Gerente de oficina',
-  director_fin: 'Director financiero', oficial_riesgos: 'Oficial de riesgos', oficial_seguridad: 'Oficial de seguridad',
-  auditor: 'Auditor interno', admin_ti: 'Administrador de TI',
-};
+/** Vista con la que abre cada rol cuando no es la primera del menú: el gerente empieza por sus indicadores. */
+const INICIO: Partial<Record<Rol, string>> = { gerente: 'tablero' };
+
+
 
 export default function App() {
   const [sesion, setSesion] = useState(sesionGuardada());
@@ -59,7 +58,7 @@ export default function App() {
 
   const u = sesion.usuario;
   const mias = VISTAS.filter((v) => v.roles.includes(u.rol));
-  const vista = mias.find((v) => v.id === vistaId) ?? mias[0];
+  const vista = mias.find((v) => v.id === (vistaId ?? INICIO[u.rol])) ?? mias[0];
 
   return (
     <div className="marco">
@@ -75,15 +74,15 @@ export default function App() {
         </div>
         <nav className="menu">
           {mias.map((v) => (
-            <button key={v.id} className={v.id === vista?.id ? 'activo' : ''} onClick={() => setVistaId(v.id)}>
-              {v.titulo}
+            <button key={v.id} className={v.id === vista?.id ? 'activo' : ''} aria-current={v.id === vista?.id ? 'page' : undefined} onClick={() => setVistaId(v.id)}>
+              <Icono nombre={v.id} />{v.titulo}
             </button>
           ))}
         </nav>
         <div className="perfil">
           <strong>{u.nombre}</strong>
-          <span>{NOMBRE_ROL[u.rol]}{u.ciudad ? ` · ${u.ciudad}` : ''}</span>
-          {u.monto_atribucion > 0 && <span>Atribución: {u.monto_atribucion.toLocaleString('es-CO')}</span>}
+          <span>{nombreRol(u.rol)}{u.ciudad ? ` · ${u.ciudad}` : ''}</span>
+          {u.monto_atribucion > 0 && <span>Atribución: {pesos(u.monto_atribucion)}</span>}
           <button className="enlace" onClick={() => { guardarSesion(null); setSesion(null); }}>Cerrar sesión</button>
         </div>
       </aside>
@@ -92,7 +91,9 @@ export default function App() {
           <>
             <header className="cabecera">
               <h1>{vista.titulo}</h1>
-              <p className="tenue">Microservicio: {vista.dominio} · {vista.casos}</p>
+              <p className="etiqueta-tecnica" title="Microservicios y casos de uso que atiende esta vista">
+                <span>Microservicio: {vista.dominio}</span><span>{vista.casos}</span>
+              </p>
             </header>
             <div key={vista.id}>{vista.componente(u)}</div>
           </>

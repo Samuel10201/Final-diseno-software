@@ -28,6 +28,29 @@ export function sesionGuardada(): { token: string; usuario: Usuario } | null {
 export function guardarSesion(s: { token: string; usuario: Usuario } | null): void {
   if (s) sessionStorage.setItem(CLAVE, JSON.stringify(s));
   else sessionStorage.removeItem(CLAVE);
+  olvidarNombresClientes();
+}
+
+let nombresClientes: Promise<Map<number, string>> | null = null;
+
+/** Descarta los nombres guardados (al cambiar de sesión o al registrar un cliente). */
+export function olvidarNombresClientes(): void {
+  nombresClientes = null;
+}
+
+/**
+ * Nombre del cliente a partir de su id, para que el personal vea "Ana María Rodríguez" y no "#1".
+ * Se consulta una vez por sesión; si el rol no puede listar clientes, se queda con el id.
+ */
+export function useNombresClientes(): (id: number) => string {
+  const [mapa, setMapa] = useState<Map<number, string>>(new Map());
+  useEffect(() => {
+    nombresClientes ??= api<any[]>('/clientes/clientes?q=')
+      .then((l) => new Map(l.map((c) => [c.id_cliente, c.nombre_razon_social] as [number, string])))
+      .catch(() => new Map());
+    nombresClientes.then(setMapa);
+  }, []);
+  return (id) => mapa.get(id) ?? `Cliente #${id}`;
 }
 
 export class ErrorApi extends Error {

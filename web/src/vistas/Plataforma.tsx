@@ -1,7 +1,7 @@
 // Administrador de TI: salud de los microservicios y correspondencia entre el diseño (AWS) y el prototipo.
 import { useEffect, useState } from 'react';
 import { api, useAccion, useCarga } from '../api.ts';
-import { Aviso, Estado, EstadoDe, Tabla, Tarjeta, fechaHora, pesos } from '../ui.tsx';
+import { Aviso, Estado, EstadoDe, Tabla, Tarjeta, fechaHora, pesos, useConfirmar } from '../ui.tsx';
 
 const CORRESPONDENCIA: [string, string, string][] = [
   ['Canales', 'Portal web, app móvil, portal empresarial', 'Portal React; el cliente elige el canal y cada canal tiene estado y tope configurables (UC-020)'],
@@ -72,8 +72,14 @@ function Canales() {
   const canales = useCarga<any[]>(() => api('/operaciones/canales'));
   const a = useAccion();
   const [topes, setTopes] = useState<Record<string, string>>({});
+  const [confirmar, dialogo] = useConfirmar();
   async function guardar(c: any, activo: boolean) {
     const tope = Number(topes[c.codigo] ?? c.tope_transaccion);
+    if (c.activo && !activo && !(await confirmar({
+      titulo: `¿Suspender ${c.nombre}?`,
+      nota: 'Operaciones rechazará desde ya las transacciones de los clientes que entren por este canal.',
+      boton: 'Suspender el canal', peligro: true,
+    }))) return;
     if (await a.ejecutar(() => api(`/operaciones/canales/${c.codigo}`, 'PUT', { activo, tope_transaccion: tope }),
       () => `${c.nombre}: ${activo ? 'activo' : 'fuera de servicio'}, tope ${pesos(tope)}`)) canales.recargar();
   }
@@ -93,6 +99,7 @@ function Canales() {
             <button className={c.activo ? 'peligro' : ''} disabled={a.ocupado} onClick={() => guardar(c, !c.activo)}>{c.activo ? 'Suspender' : 'Activar'}</button>
           </div>) },
       ]} />
+      {dialogo}
     </Tarjeta>
   );
 }
@@ -101,8 +108,15 @@ function Canales() {
 function Respaldos() {
   const lista = useCarga<any[]>(() => api('/seguridad-auditoria/respaldos'));
   const a = useAccion();
-  async function restaurar(id: string) {
-    if (!window.confirm(`Restaurar el respaldo ${id}? Los datos de los 7 microservicios vuelven a ese momento.`)) return;
+  const [confirmar, dialogo] = useConfirmar();
+  async function restaurar(r: any) {
+    const id = r.id;
+    if (!(await confirmar({
+      titulo: '¿Restaurar este respaldo?',
+      filas: [['Respaldo', id], ['Tomado', fechaHora(r.fecha)], ['Microservicios', String(r.servicios.length)]],
+      nota: 'Los datos de los microservicios vuelven a ese momento. Lo registrado después del respaldo se pierde.',
+      boton: 'Restaurar', peligro: true,
+    }))) return;
     await a.ejecutar(() => api(`/seguridad-auditoria/respaldos/${id}/restauracion`, 'POST'),
       (r: any) => `Respaldo ${id} restaurado: ${r.resultados.map((x: any) => x.error ? `${x.servicio} con error (${x.error})` : `${x.servicio} ${x.filas} filas`).join(' · ')}`);
     lista.recargar();
@@ -116,13 +130,14 @@ function Respaldos() {
       <Aviso mensaje={a.mensaje ?? lista.error} />
       <Tabla filas={lista.datos} vacio="Aún no hay respaldos" columnas={[
         { titulo: 'Respaldo', valor: (r: any) => <strong>{r.id}</strong> },
-        { titulo: 'Fecha', valor: (r: any) => fechaHora(r.fecha) },
+        { titulo: 'Fecha', nowrap: true, valor: (r: any) => fechaHora(r.fecha) },
         { titulo: 'Creado por', valor: (r: any) => r.creado_por },
         { titulo: 'Filas', num: true, valor: (r: any) => r.servicios.reduce((s: number, x: any) => s + (x.filas ?? 0), 0) },
         { titulo: 'Tamaño', num: true, valor: (r: any) => `${Math.round(r.servicios.reduce((s: number, x: any) => s + (x.bytes ?? 0), 0) / 1024)} KB` },
         { titulo: 'Estado', valor: (r: any) => (r.completo ? <Estado tipo="ok">Completo</Estado> : <Estado tipo="error">Incompleto</Estado>) },
-        { titulo: '', valor: (r: any) => r.completo && <button className="peligro" disabled={a.ocupado} onClick={() => restaurar(r.id)}>Restaurar</button> },
+        { titulo: '', valor: (r: any) => r.completo && <button className="peligro" disabled={a.ocupado} onClick={() => restaurar(r)}>Restaurar</button> },
       ]} />
+      {dialogo}
     </Tarjeta>
   );
 }

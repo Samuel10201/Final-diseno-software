@@ -1,4 +1,5 @@
 // Componentes de interfaz compartidos por las vistas.
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 const moneda = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
@@ -35,7 +36,7 @@ export function Tarjeta(p: { titulo?: string; detalle?: string; accion?: ReactNo
   );
 }
 
-export type Columna<F> = { titulo: string; valor: (f: F) => ReactNode; num?: boolean };
+export type Columna<F> = { titulo: string; valor: (f: F) => ReactNode; num?: boolean; nowrap?: boolean };
 
 export function Tabla<F>(p: { columnas: Columna<F>[]; filas: F[] | null | undefined; vacio?: string; seleccion?: (f: F) => void; activa?: (f: F) => boolean }) {
   if (!p.filas) return <p className="tenue">Cargando…</p>;
@@ -50,7 +51,7 @@ export function Tabla<F>(p: { columnas: Columna<F>[]; filas: F[] | null | undefi
           {p.filas.map((f, i) => (
             <tr key={i} onClick={p.seleccion ? () => p.seleccion!(f) : undefined}
               className={(p.seleccion ? 'clic ' : '') + (p.activa?.(f) ? 'activa' : '')}>
-              {p.columnas.map((c) => <td key={c.titulo} className={c.num ? 'num' : ''}>{c.valor(f)}</td>)}
+              {p.columnas.map((c) => <td key={c.titulo} className={(c.num ? 'num ' : '') + (c.nowrap ? 'nowrap' : '')}>{c.valor(f)}</td>)}
             </tr>
           ))}
         </tbody>
@@ -132,3 +133,115 @@ export function Barras(p: { filas: { nombre: string; valor: number }[]; formato?
     </ul>
   );
 }
+
+/** Valor escrito en un campo numérico, leído en pesos para que se vea si sobra o falta un cero. */
+export const enPesos = (v: string) => (v && Number(v) > 0 ? `Son ${pesos(Number(v))}` : undefined);
+
+/** Nombre de una cuenta como lo muestra la banca en línea: tipo y últimos cuatro dígitos. */
+export const nombreCuenta = (c: { tipo: string; numero: string }) =>
+  `${c.tipo === 'ahorro' ? 'Ahorros' : c.tipo === 'corriente' ? 'Corriente' : etiqueta(c.tipo)} •••• ${c.numero.slice(-4)}`;
+
+export type PedidoConfirmacion = {
+  titulo: string;
+  filas?: [string, ReactNode][];
+  nota?: ReactNode;
+  boton: string;
+  peligro?: boolean;
+};
+
+/**
+ * Paso de confirmación para las operaciones que mueven dinero o no se pueden deshacer: muestra el resumen
+ * y espera la decisión. Devuelve [confirmar(pedido) → Promise<boolean>, diálogo que la vista debe pintar].
+ */
+export function useConfirmar(): [(p: PedidoConfirmacion) => Promise<boolean>, ReactNode] {
+  const [pedido, setPedido] = useState<PedidoConfirmacion | null>(null);
+  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const confirmar = (p: PedidoConfirmacion) => new Promise<boolean>((r) => { resolver.current = r; setPedido(p); });
+  const cerrar = (ok: boolean) => { resolver.current?.(ok); resolver.current = null; setPedido(null); };
+  return [confirmar, pedido && <Dialogo pedido={pedido} cerrar={cerrar} />];
+}
+
+function Dialogo({ pedido, cerrar }: { pedido: PedidoConfirmacion; cerrar: (ok: boolean) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="dialogo" onCancel={(e) => { e.preventDefault(); cerrar(false); }} aria-labelledby="dialogo-titulo">
+      <h2 id="dialogo-titulo">{pedido.titulo}</h2>
+      {pedido.filas && (
+        <dl className="resumen">
+          {pedido.filas.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      )}
+      {pedido.nota && <p className="tenue">{pedido.nota}</p>}
+      <div className="acciones dialogo-acciones">
+        <button type="button" onClick={() => cerrar(false)}>Cancelar</button>
+        <button type="button" autoFocus className={pedido.peligro ? 'primario peligro-lleno' : 'primario'} onClick={() => cerrar(true)}>{pedido.boton}</button>
+      </div>
+    </dialog>
+  );
+}
+
+/** Etapas de un trámite (p. ej. una solicitud de crédito): las cumplidas, la actual y, si se detuvo, dónde. */
+export function Progreso(p: { pasos: string[]; actual: number; detenido?: string }) {
+  return (
+    <ol className="progreso">
+      {p.pasos.map((paso, i) => {
+        const fallo = p.detenido && i === p.actual;
+        const clase = fallo ? 'fallo' : i < p.actual || (i === p.actual && i === p.pasos.length - 1) ? 'hecho' : i === p.actual ? 'actual' : '';
+        return (
+          <li key={paso} className={clase} aria-current={i === p.actual ? 'step' : undefined}>
+            <span className="progreso-punto" aria-hidden="true">{fallo ? '✕' : clase === 'hecho' ? '✓' : i + 1}</span>
+            <span>{fallo ? p.detenido : paso}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const TRAZOS: Record<string, string> = {
+  productos: 'M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zm0 0 1.5-3h12L18 7M16 14h2',
+  clientes: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 10v-1a6 6 0 0 1 12 0v1m3-10a3 3 0 1 0 0-6m2 16v-1a5 5 0 0 0-3-4.6',
+  caja: 'M2 7h20v12H2zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 10v.01M18 16v.01',
+  creditos: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4',
+  finanzas: 'M4 20V10m6 10V4m6 16v-7m6 7H2',
+  riesgos: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM12 8v5m0 3v.01',
+  auditoria: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm11 4-6-6M7 10h6',
+  usuarios: 'M15 7a4 4 0 1 1-3.9 4.9L3 20v-3h3v-3h3l2.1-2.1A4 4 0 0 1 15 7zm1 3v.01',
+  tablero: 'M3 3v18h18M7 15l4-4 3 3 6-6',
+  plataforma: 'M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+  ahorro: 'M19 10c.7 0 2 .5 2 2v2h-2l-1.5 3H15v2h-3v-2H9v2H6v-2.5A6 6 0 0 1 4 12c0-3.3 3.1-6 7-6h1.5c1.3-1.3 3-2 4.5-2v3c1 .8 1.6 1.9 2 3zM15 11v.01',
+  corriente: 'M2 6h20v13H2zM2 10h20M6 15h4',
+  entra: 'M12 4v16m0 0-6-6m6 6 6-6',
+  sale: 'M12 20V4m0 0-6 6m6-6 6 6',
+  transferir: 'M4 8h16m0 0-4-4m4 4-4 4M20 16H4m0 0 4-4m-4 4 4 4',
+  pagar: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
+  cdt: 'M12 3v18M17 7.5C17 5.6 14.8 5 12 5S7 5.8 7 8s2.2 3 5 3.5 5 1.3 5 3.5-2.2 3-5 3-5-.8-5-2.5',
+  solicitar: 'M12 5v14M5 12h14',
+};
+
+/** Icono de trazo (24 × 24) que acompaña siempre a un texto: nunca reemplaza la etiqueta. */
+export function Icono({ nombre }: { nombre: keyof typeof TRAZOS | string }) {
+  return (
+    <svg className="icono" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={TRAZOS[nombre] ?? ''} />
+    </svg>
+  );
+}
+
+const PASOS_SOLICITUD = ['Radicada', 'En análisis', 'Aprobada', 'Desembolsada'];
+const PASO_DE: Record<string, number> = { radicada: 0, analizada: 1, escalada: 1, aprobada: 2, desembolsada: 3, rechazada: 2 };
+
+/** Etapas de una solicitud de crédito, de la radicación al desembolso. */
+export function ProgresoSolicitud({ estado }: { estado: string }) {
+  return <Progreso pasos={PASOS_SOLICITUD} actual={PASO_DE[estado] ?? 0} detenido={estado === 'rechazada' ? 'Rechazada' : undefined} />;
+}
+
+const NOMBRE_ROL: Record<string, string> = {
+  cliente: 'Cliente', asesor: 'Asesor comercial', cajero: 'Cajero', analista: 'Analista de crédito', gerente: 'Gerente de oficina',
+  director_fin: 'Director financiero', oficial_riesgos: 'Oficial de riesgos', oficial_seguridad: 'Oficial de seguridad',
+  auditor: 'Auditor interno', admin_ti: 'Administrador de TI',
+};
+
+/** Nombre del cargo para mostrar (oficial_riesgos → Oficial de riesgos). */
+export const nombreRol = (rol: string) => NOMBRE_ROL[rol] ?? etiqueta(rol);

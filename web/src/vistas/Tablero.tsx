@@ -91,7 +91,7 @@ function Datos() {
         </Tarjeta>
         <Tarjeta ancho titulo="Data Warehouse: transacciones por día y tipo" detalle="hecho_transaccion ⋈ dim_fecha, cargado por ETL incremental desde el bus">
           <Tabla filas={dw.datos?.transacciones_por_dia} vacio="Sin hechos cargados" columnas={[
-            { titulo: 'Fecha', valor: (f: any) => fecha(f.fecha) },
+            { titulo: 'Fecha', nowrap: true, valor: (f: any) => fecha(f.fecha) },
             { titulo: 'Tipo', valor: (f: any) => etiqueta(f.tipo) },
             { titulo: 'Cantidad', num: true, valor: (f: any) => f.cantidad },
             { titulo: 'Valor', num: true, valor: (f: any) => pesos(f.valor) },

@@ -1,8 +1,8 @@
 // Asesor comercial: vinculación de clientes (KYC / SARLAFT), expediente digital y apertura de productos.
 import { useState } from 'react';
-import { api, useAccion, useCarga } from '../api.ts';
+import { api, olvidarNombresClientes, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
-import { Aviso, Campo, EstadoDe, Tabla, Tarjeta, etiqueta, fecha, pesos } from '../ui.tsx';
+import { Aviso, Campo, EstadoDe, Tabla, Tarjeta, etiqueta, fecha, pesos, useConfirmar } from '../ui.tsx';
 
 const CIUDADES = ['Barranquilla', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'];
 
@@ -48,7 +48,7 @@ function NuevoCliente({ alCrear }: { alCrear: (id: number) => void }) {
       <form className="formulario" onSubmit={async (e) => {
         e.preventDefault();
         const r = await a.ejecutar(() => api('/clientes/clientes', 'POST', f), (c: any) => `Cliente #${c.id_cliente} registrado. Falta su vinculación KYC.`);
-        if (r) { setF(vacio); alCrear(r.id_cliente); }
+        if (r) { setF(vacio); olvidarNombresClientes(); alCrear(r.id_cliente); }
       }}>
         <div className="fila-campos">
           <Campo etiqueta="Tipo">
@@ -84,6 +84,7 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
   const kyc = useAccion();
   const doc = useAccion();
   const abrir = useAccion();
+  const [confirmar, dialogo] = useConfirmar();
   const [v, setV] = useState({ documento_verificado: true, origen_fondos: '', pep: false, ingresos_mensuales: '' });
   const [d, setD] = useState({ tipo: 'cedula', nombre: '' });
   const c = ficha.datos;
@@ -104,12 +105,20 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
         <div className="acciones">
           {['ahorro', 'corriente'].map((tipo) => (
             <button key={tipo} disabled={abrir.ocupado} onClick={async () => {
+              const nombreTipo = tipo === 'ahorro' ? 'cuenta de ahorros' : 'cuenta corriente';
+              const ya = (cuentas.datos ?? []).filter((x) => x.tipo === tipo).length;
+              if (!(await confirmar({
+                titulo: `¿Abrir una ${nombreTipo}?`,
+                filas: [['Cliente', c.nombre_razon_social], ['Producto', nombreTipo], ['Cuentas de este tipo que ya tiene', String(ya)]],
+                boton: 'Abrir la cuenta',
+              }))) return;
               const r = await abrir.ejecutar(() => api('/captacion/cuentas', 'POST', { id_cliente: id, tipo }), (x: any) => `Cuenta ${x.numero} abierta`);
               if (r) cuentas.recargar();
             }}>Abrir cuenta {tipo === 'ahorro' ? 'de ahorros' : 'corriente'}</button>
           ))}
         </div>
         <Aviso mensaje={abrir.mensaje} />
+        {dialogo}
       </Tarjeta>
 
       <Tarjeta titulo="Vinculación KYC / SARLAFT" detalle="Sin KYC aprobado no se abren productos ni se radican créditos">
@@ -131,7 +140,7 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
           <button className="primario" disabled={kyc.ocupado}>Registrar verificación</button>
         </form>
         <Tabla filas={c.vinculaciones} vacio="Sin verificaciones" columnas={[
-          { titulo: 'Fecha', valor: (x: any) => fecha(x.fecha_verificacion) },
+          { titulo: 'Fecha', nowrap: true, valor: (x: any) => fecha(x.fecha_verificacion) },
           { titulo: 'Resultado', valor: (x: any) => <EstadoDe valor={x.resultado} /> },
           { titulo: 'Riesgo', valor: (x: any) => x.nivel_riesgo_sarlaft },
           { titulo: 'Motivo', valor: (x: any) => x.motivo },

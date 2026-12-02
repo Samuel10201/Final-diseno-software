@@ -189,3 +189,83 @@ pre.detalle { margin: 0; font-size: 0.75rem; white-space: pre-wrap; word-break: 
   .etapas { grid-template-columns: repeat(2, 1fr); }
 }
 .cuenta-tarjeta .estado { align-self: flex-start; }
+
+/* ---------- mejoras de experiencia (02-12): iconos, confirmación, etapas, accesos rápidos */
+.nowrap { white-space: nowrap; }
+.icono { width: 18px; height: 18px; flex: none; }
+.menu button { display: flex; align-items: center; gap: 10px; }
+.menu button .icono { opacity: 0.85; }
+.cabecera-fila { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.etiqueta-tecnica { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.etiqueta-tecnica span { font-size: 0.75rem; color: var(--tenue); background: var(--neutro-fondo); border-radius: 999px; padding: 2px 9px; }
+
+/* diálogo de confirmación */
+.dialogo {
+  border: 1px solid var(--borde); border-radius: 14px; padding: 22px; width: min(440px, calc(100vw - 32px));
+  background: var(--superficie); color: var(--tinta); box-shadow: 0 18px 48px rgb(0 0 0 / 22%);
+  display: flex; flex-direction: column; gap: 14px;
+}
+.dialogo:not([open]) { display: none; }
+.dialogo::backdrop { background: rgb(10 16 15 / 45%); }
+.dialogo h2 { font-size: 1.15rem; }
+.resumen { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 10px; }
+.resumen > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 12px; border-bottom: 1px solid var(--borde); font-size: 0.92rem; }
+.resumen > div:last-child { border-bottom: 0; }
+.resumen dt { color: var(--tenue); }
+.resumen dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dialogo-acciones { justify-content: flex-end; }
+button.peligro-lleno { background: var(--error); border-color: var(--error); color: var(--superficie); }
+
+/* etapas de un trámite */
+.progreso { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.progreso li { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--tenue); }
+.progreso li:not(:last-child)::after { content: ''; width: 18px; height: 1px; background: var(--borde); margin-left: 2px; }
+.progreso-punto {
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 0.7rem; font-weight: 700;
+  border: 1px solid var(--borde); background: var(--superficie);
+}
+.progreso li.hecho { color: var(--tinta); }
+.progreso li.hecho .progreso-punto { background: var(--ok); border-color: var(--ok); color: var(--superficie); }
+.progreso li.actual { color: var(--tinta); font-weight: 600; }
+.progreso li.actual .progreso-punto { border-color: var(--acento); color: var(--acento); box-shadow: 0 0 0 3px var(--acento-suave); }
+.progreso li.fallo { color: var(--error); font-weight: 600; }
+.progreso li.fallo .progreso-punto { background: var(--error); border-color: var(--error); color: var(--superficie); }
+
+/* portal del cliente */
+.saludo { margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.saludo h2 { font-size: 1.2rem; }
+.canal { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.canal select { width: auto; padding: 5px 8px; }
+.rapidas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.rapidas button {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--radio); background: var(--superficie);
+  box-shadow: var(--sombra); font-weight: 600; text-align: left;
+}
+.rapidas .icono { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--acento-suave); color: var(--acento); }
+.cuenta-tarjeta { gap: 6px; cursor: pointer; }
+.cuenta-tipo { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.cuenta-tipo .icono { color: var(--acento); }
+.cuenta-tarjeta small { color: var(--tenue); }
+.cuenta-nueva { border-style: dashed; align-items: center; justify-content: center; color: var(--acento); font-weight: 600; min-height: 118px; flex-direction: row; gap: 8px; }
+.movimiento { display: flex; align-items: center; gap: 10px; }
+.movimiento .icono { width: 30px; height: 30px; padding: 7px; border-radius: 50%; }
+.movimiento.entra .icono { background: var(--ok-fondo); color: var(--ok); }
+.movimiento.sale .icono { background: var(--neutro-fondo); color: var(--neutro); }
+.movimiento small { display: block; color: var(--tenue); font-size: 0.78rem; }
+.valor-entra { color: var(--ok); font-weight: 600; }
+.opciones-tipo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opciones-tipo button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; }
+.opciones-tipo button.activa { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+.opciones-tipo span { font-size: 0.8rem; color: var(--tenue); }
+
+/* atajos (cuentas de prueba, filtros) */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chips button { border-radius: 999px; padding: 4px 12px; font-size: 0.82rem; }
+.chips button.activa { background: var(--acento-suave); border-color: var(--acento); color: var(--acento); font-weight: 600; }
+.contador { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--acento); color: var(--acento-tinta); font-size: 0.72rem; font-weight: 700; text-align: center; }
+.secundario { display: block; color: var(--tenue); font-size: 0.78rem; }
+.vacio { padding: 18px; text-align: center; color: var(--tenue); border: 1px dashed var(--borde); border-radius: var(--radio); }
+.mas { align-self: center; }
+.lista-solicitudes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-solicitudes > li { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.lista-solicitudes > li:last-child { border-bottom: 0; padding-bottom: 0; }

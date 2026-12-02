@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
-import { Aviso, Campo, Cifra, Estado, EstadoDe, Pestanas, Tabla, Tarjeta, fecha, fechaHora, pesos } from '../ui.tsx';
+import { Aviso, Campo, Cifra, Estado, EstadoDe, Pestanas, Tabla, Tarjeta, fecha, fechaHora, pesos, useConfirmar } from '../ui.tsx';
 
 type P = 'tesoreria' | 'balance' | 'diario' | 'presupuesto' | 'conciliacion' | 'intereses' | 'regulatorios';
 
@@ -47,7 +47,7 @@ function Tesoreria({ director }: { director: boolean }) {
           Registrar cierre del día</button>)}>
         <Aviso mensaje={a.mensaje} />
         <Tabla filas={t.datos?.cierres} vacio="Sin cierres registrados" columnas={[
-          { titulo: 'Fecha', valor: (c: any) => fechaHora(c.fecha) },
+          { titulo: 'Fecha', nowrap: true, valor: (c: any) => fechaHora(c.fecha) },
           { titulo: 'Liquidez', num: true, valor: (c: any) => pesos(c.liquidez) },
           { titulo: 'Encaje', num: true, valor: (c: any) => pesos(c.encaje) },
         ]} />
@@ -81,7 +81,7 @@ function Diario() {
       <Aviso mensaje={d.error} />
       <Tabla filas={d.datos} columnas={[
         { titulo: '#', valor: (a: any) => a.id_asiento },
-        { titulo: 'Fecha', valor: (a: any) => fecha(a.fecha) },
+        { titulo: 'Fecha', nowrap: true, valor: (a: any) => fecha(a.fecha) },
         { titulo: 'Descripción', valor: (a: any) => a.descripcion },
         { titulo: 'Cuenta', valor: (a: any) => a.lineas.map((l: any) => <div key={l.codigo_puc + l.debito}>{l.codigo_puc} {l.cuenta}</div>) },
         { titulo: 'Débito', num: true, valor: (a: any) => a.lineas.map((l: any, i: number) => <div key={i}>{l.debito ? pesos(l.debito) : ''}&nbsp;</div>) },
@@ -166,7 +166,7 @@ function Conciliacion() {
           { titulo: '#', valor: (c: any) => c.id_conciliacion },
           { titulo: 'Corte', valor: (c: any) => fecha(c.fecha_corte) },
           { titulo: 'Diferencias', num: true, valor: (c: any) => c.diferencias },
-          { titulo: 'Ejecutada', valor: (c: any) => fechaHora(c.fecha_ejecucion) },
+          { titulo: 'Ejecutada', nowrap: true, valor: (c: any) => fechaHora(c.fecha_ejecucion) },
         ]} />
       </Tarjeta>
     </div>
@@ -177,11 +177,17 @@ function Intereses({ director }: { director: boolean }) {
   const periodo = new Date().toISOString().slice(0, 7);
   const [p, setP] = useState(periodo);
   const a = useAccion();
+  const [confirmar, dialogo] = useConfirmar();
   return (
     <Tarjeta titulo="Liquidar intereses de cuentas de ahorro" detalle="Tasa de la cuenta de ahorros: 1,5 % E.A. Una sola liquidación por cuenta y periodo.">
       {director ? (
         <form className="acciones" onSubmit={async (e) => {
           e.preventDefault();
+          if (!(await confirmar({
+            titulo: `¿Liquidar los intereses de ${p}?`,
+            nota: 'Se abonan los intereses a todas las cuentas de ahorro con saldo. Cada cuenta se liquida una sola vez por periodo.',
+            boton: 'Liquidar',
+          }))) return;
           await a.ejecutar(() => api('/captacion/liquidaciones', 'POST', { periodo: p }),
             (r: any) => `${r.cuentas_liquidadas} cuentas liquidadas por ${pesos(r.total_intereses)}${r.fallos.length ? `; fallos: ${r.fallos.join(', ')}` : ''}`);
         }}>
@@ -190,6 +196,7 @@ function Intereses({ director }: { director: boolean }) {
         </form>
       ) : <p className="tenue">Solo el director financiero liquida intereses.</p>}
       <Aviso mensaje={a.mensaje} />
+      {dialogo}
     </Tarjeta>
   );
 }
@@ -243,7 +250,7 @@ function Regulatorios() {
           ...sospechosas.map((a) => [a.fecha, a.id_cliente, a.id_transaccion, a.regla, a.canal, a.valor, a.estado])])}>Descargar CSV</button>}>
         <Aviso mensaje={alertas.error} />
         <Tabla filas={alertas.datos} vacio="Sin operaciones sospechosas" columnas={[
-          { titulo: 'Fecha', valor: (a: any) => fechaHora(a.fecha) },
+          { titulo: 'Fecha', nowrap: true, valor: (a: any) => fechaHora(a.fecha) },
           { titulo: 'Cliente', valor: (a: any) => `#${a.id_cliente}` },
           { titulo: 'Transacción', valor: (a: any) => `#${a.id_transaccion}` },
           { titulo: 'Regla', valor: (a: any) => a.descripcion },
