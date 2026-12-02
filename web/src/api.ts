@@ -1,0 +1,100 @@
+// Adaptador del canal web hacia el API Gateway: todas las llamadas pasan por /api con el JWT.
+import { useCallback, useEffect, useState } from 'react';
+
+export type Rol =
+  | 'cliente' | 'asesor' | 'cajero' | 'analista' | 'gerente' | 'director_fin'
+  | 'oficial_riesgos' | 'oficial_seguridad' | 'auditor' | 'admin_ti';
+
+export type Usuario = {
+  id_usuario: string; nombre: string; rol: Rol; id_cliente: number | null; id_oficina: number | null;
+  ciudad: string | null; monto_atribucion: number; permisos: string[];
+};
+
+const CLAVE = 'erp-sesion';
+
+export function sesionGuardada(): { token: string; usuario: Usuario } | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(CLAVE) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function guardarSesion(s: { token: string; usuario: Usuario } | null): void {
+  if (s) sessionStorage.setItem(CLAVE, JSON.stringify(s));
+  else sessionStorage.removeItem(CLAVE);
+}
+
+export class ErrorApi extends Error {
+  estado: number;
+  constructor(mensaje: string, estado: number) {
+    super(mensaje);
+    this.estado = estado;
+  }
+}
+
+export async function api<T = any>(ruta: string, metodo = 'GET', cuerpo?: unknown): Promise<T> {
+  const token = sesionGuardada()?.token;
+  let r: Response;
+  try {
+    r = await fetch('/api' + ruta, {
+      method: metodo,
+      headers: {
+        'content-type': 'application/json',
+        'x-canal': 'web',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+  } catch {
+    throw new ErrorApi('No hay conexión con el servidor', 0);
+  }
+  const datos = await r.json().catch(() => ({}));
+  if (r.status === 401 && token) window.dispatchEvent(new Event('sesion-vencida'));
+  if (!r.ok) throw new ErrorApi(datos.error ?? `Error ${r.status}`, r.status);
+  return datos as T;
+}
+
+/** Carga datos al montar y cuando cambian las dependencias; expone recargar(). */
+export function useCarga<T>(cargar: () => Promise<T>, deps: unknown[] = []) {
+  const [datos, setDatos] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const recargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      setDatos(await cargar());
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCargando(false);
+    }
+  }, deps);
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+  return { datos, error, cargando, recargar };
+}
+
+/** Ejecuta una acción (POST/PUT...) y guarda su mensaje de resultado o de error. */
+export function useAccion() {
+  const [ocupado, setOcupado] = useState(false);
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  async function ejecutar<T>(accion: () => Promise<T>, exito?: (r: T) => string): Promise<T | null> {
+    setOcupado(true);
+    setMensaje(null);
+    try {
+      const r = await accion();
+      if (exito) setMensaje({ tipo: 'ok', texto: exito(r) });
+      return r;
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: (e as Error).message });
+      return null;
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return { ocupado, mensaje, ejecutar, limpiar: () => setMensaje(null) };
+}

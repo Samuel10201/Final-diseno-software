@@ -1,0 +1,155 @@
+// API Gateway (API Management + Cognito en el diseño): único punto de entrada de los canales.
+// Valida el JWT, arma el actor, enruta /api/<microservicio>/... y bloquea las rutas internas.
+// También sirve el portal web (canal) y expone vistas agregadas: trazabilidad, salud y BI.
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { secureHeaders } from 'hono/secure-headers';
+import { verify } from 'hono/jwt';
+import { ACTOR_SISTEMA, SECRETO_INTERNO, cabecerasActor, llamar } from '../compartido/http.ts';
+import type { Actor, Rol } from '../compartido/http.ts';
+import { NOMBRES_SERVICIOS, esServicio, urlServicio } from '../compartido/servicios.ts';
+import type { NombreServicio } from '../compartido/servicios.ts';
+import { sembrarDemo } from './sembrar.ts';
+
+type Entorno = { Variables: { actor: Actor } };
+const SECRETO_JWT = process.env.JWT_SECRETO ?? 'jwt-secreto-local';
+const PUERTO = Number(process.env.PORT ?? 8080);
+
+function actorDeToken(p: Record<string, any>, canal: string | undefined): Actor {
+  return {
+    id_usuario: p.sub, nombre: p.nombre, rol: p.rol, id_cliente: p.id_cliente ?? null, id_oficina: p.id_oficina ?? null,
+    ciudad: p.ciudad ?? null, monto_atribucion: p.monto_atribucion ?? 0, canal: canal === 'app' ? 'app' : 'web', via: null,
+  };
+}
+
+/** Reenvía la petición al microservicio con el secreto interno y el actor (nunca las cabeceras del cliente). */
+async function reenviar(c: Context, servicio: NombreServicio, ruta: string, actor: Actor | null): Promise<Response> {
+  const url = urlServicio(servicio) + ruta + new URL(c.req.url).search;
+  const cabeceras: Record<string, string> = { 'x-interno': SECRETO_INTERNO, 'content-type': 'application/json' };
+  if (actor) Object.assign(cabeceras, cabecerasActor(actor));
+  const conCuerpo = !['GET', 'HEAD'].includes(c.req.method);
+  try {
+    const r = await fetch(url, { method: c.req.method, headers: cabeceras, body: conCuerpo ? await c.req.text() : undefined });
+    return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'application/json' } });
+  } catch {
+    return c.json({ error: `El microservicio ${servicio} no está disponible` }, 503);
+  }
+}
+
+function permitido(c: Context<Entorno>, ...roles: Rol[]): boolean {
+  return roles.includes(c.get('actor').rol);
+}
+
+export function crearGateway() {
+  const app = new Hono<Entorno>();
+  app.use('*', secureHeaders());
+  app.get('/salud', (c) => c.json({ servicio: 'gateway', estado: 'ok' }));
+
+  app.post('/api/auth/login', (c) => reenviar(c, 'seguridad-auditoria', '/login', null));
+
+  // Autenticación: todo /api/* (salvo el login) exige un JWT válido.
+  app.use('/api/*', async (c, next) => {
+    const auth = c.req.header('authorization') ?? '';
+    try {
+      const payload = await verify(auth.replace(/^Bearer /, ''), SECRETO_JWT, 'HS256');
+      c.set('actor', actorDeToken(payload, c.req.header('x-canal')));
+    } catch {
+      return c.json({ error: 'Sesión inválida o vencida: inicie sesión de nuevo' }, 401);
+    }
+    await next();
+  });
+
+  app.get('/api/sesion', (c) => c.json(c.get('actor')));
+
+  // Salud de cada microservicio (observabilidad: lo consulta el administrador de TI).
+  app.get('/api/plataforma/salud', async (c) => {
+    const resultados = await Promise.all(NOMBRES_SERVICIOS.map(async (nombre) => {
+      const inicio = performance.now();
+      try {
+        const r = await fetch(urlServicio(nombre) + '/salud', { signal: AbortSignal.timeout(3000) });
+        return { servicio: nombre, estado: r.ok ? 'activo' : 'con fallas', latencia_ms: Math.round(performance.now() - inicio) };
+      } catch {
+        return { servicio: nombre, estado: 'caído', latencia_ms: null };
+      }
+    }));
+    return c.json(resultados);
+  });
+
+  // Trazabilidad de una operación: registrada, validada, contabilizada y auditada (resultado del caso principal).
+  app.get('/api/trazabilidad/:id', async (c) => {
+    if (!permitido(c, 'auditor', 'director_fin', 'gerente', 'oficial_riesgos')) return c.json({ error: 'Sin permiso de trazabilidad' }, 403);
+    const id = Number(c.req.param('id'));
+    const actor = c.get('actor');
+    try {
+      const transaccion = await llamar('operaciones', `/transacciones/${id}`, { actor, via: 'gateway' });
+      const [asientos, alertas, auditoria] = await Promise.all([
+        llamar('gestion-financiera', `/interno/asientos/transaccion/${id}`, { via: 'gateway' }),
+        llamar('riesgos', `/interno/alertas/transaccion/${id}`, { via: 'gateway' }),
+        llamar('seguridad-auditoria', `/auditoria?recurso=transaccion:${id}`, { actor: ACTOR_SISTEMA, via: 'gateway' }),
+      ]);
+      return c.json({
+        transaccion, asientos, alertas, auditoria,
+        etapas: {
+          registrada: true,
+          validada: transaccion.estado === 'aplicada',
+          contabilizada: asientos.length > 0,
+          auditada: auditoria.length > 0,
+        },
+      });
+    } catch (error) {
+      const e = error as Error & { estado?: number };
+      return c.json({ error: e.message }, (e.estado ?? 500) as 404);
+    }
+  });
+
+  // Tablero de BI: estadísticas de cada dominio (los dashboards del diseño).
+  app.get('/api/bi/resumen', async (c) => {
+    if (!permitido(c, 'gerente', 'director_fin', 'oficial_riesgos', 'admin_ti')) return c.json({ error: 'Sin permiso para el tablero' }, 403);
+    const partes = await Promise.all(NOMBRES_SERVICIOS.filter((n) => n !== 'seguridad-auditoria').map(async (n) => {
+      try {
+        return [n, await llamar(n, '/estadisticas', { via: 'gateway' })];
+      } catch (error) {
+        return [n, { error: (error as Error).message }];
+      }
+    }));
+    return c.json(Object.fromEntries(partes));
+  });
+
+  // Enrutamiento a los microservicios.
+  app.all('/api/:servicio/*', async (c) => {
+    const servicio = c.req.param('servicio');
+    if (!esServicio(servicio)) return c.json({ error: `No existe el servicio ${servicio}` }, 404);
+    const ruta = c.req.path.slice(`/api/${servicio}`.length) || '/';
+    if (ruta.startsWith('/interno')) return c.json({ error: 'Ruta interna: no se expone en el API Gateway' }, 403);
+    return reenviar(c, servicio, ruta, c.get('actor'));
+  });
+  app.all('/api/*', (c) => c.json({ error: 'Ruta no encontrada' }, 404));
+
+  // Canal web: portal React compilado (web/dist), con respaldo a index.html para las rutas del SPA.
+  app.use('/*', serveStatic({ root: './web/dist' }));
+  app.get('*', serveStatic({ path: './web/dist/index.html' }));
+  return app;
+}
+
+async function esperarServicios(): Promise<void> {
+  for (const nombre of NOMBRES_SERVICIOS) {
+    for (let intento = 0; ; intento++) {
+      try {
+        if ((await fetch(urlServicio(nombre) + '/salud')).ok) break;
+      } catch { /* aún no arranca */ }
+      if (intento === 60) throw new Error(`El microservicio ${nombre} no respondió en 60 s`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
+export async function iniciar(): Promise<void> {
+  serve({ fetch: crearGateway().fetch, port: PUERTO, hostname: '::' }); // IPv6 + IPv4 (localhost puede resolver a ::1)
+  console.log(`[gateway] escuchando en http://localhost:${PUERTO}`);
+  await esperarServicios();
+  if (process.env.SEMBRAR !== '0') {
+    sembrarDemo(`http://127.0.0.1:${PUERTO}`).catch((e) => console.error('[sembrar] los datos de demostración quedaron incompletos:', e.message));
+  }
+}

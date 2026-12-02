@@ -1,0 +1,68 @@
+# Despliegue local con un contenedor por microservicio (como los pods de EKS del diseño).
+#   docker compose up --build        -> portal en http://localhost:8080
+#   docker compose up -d postgres    -> solo la base, para desarrollar con "npm run dev"
+x-microservicio: &microservicio
+  build: .
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &entorno
+    DATABASE_URL: postgres://erp:erp@postgres:5432/erp
+    JWT_SECRETO: ${JWT_SECRETO:-jwt-secreto-local}
+    INTERNO_SECRETO: ${INTERNO_SECRETO:-secreto-interno-local}
+    HOST_SERVICIO: 0.0.0.0
+    URL_SEGURIDAD_AUDITORIA: http://seguridad-auditoria:4001
+    URL_CLIENTES: http://clientes:4002
+    URL_CAPTACION: http://captacion:4003
+    URL_COLOCACION: http://colocacion:4004
+    URL_OPERACIONES: http://operaciones:4005
+    URL_GESTION_FINANCIERA: http://gestion-financiera:4006
+    URL_RIESGOS: http://riesgos:4007
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp
+      POSTGRES_DB: erp
+    ports:
+      - "5433:5432"
+    volumes:
+      - datos-erp:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 3s
+      retries: 20
+
+  seguridad-auditoria:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: seguridad-auditoria }
+  clientes:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: clientes }
+  captacion:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: captacion }
+  colocacion:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: colocacion }
+  operaciones:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: operaciones }
+  gestion-financiera:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: gestion-financiera }
+  riesgos:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: riesgos }
+
+  gateway:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: gateway, PORT: "8080" }
+    ports:
+      - "8080:8080"
+
+volumes:
+  datos-erp:

@@ -1,0 +1,27 @@
+# Blueprint de Render: un servicio web (los 7 microservicios + gateway + portal) y PostgreSQL administrado.
+# En Render: New > Blueprint > elegir este repositorio y la rama.
+databases:
+  - name: erp-bancario-bd
+    plan: free
+    databaseName: erp
+    user: erp
+
+services:
+  - type: web
+    name: erp-bancario-cloud
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /salud
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: erp-bancario-bd
+          property: connectionString
+      - key: JWT_SECRETO
+        generateValue: true
+      - key: INTERNO_SECRETO
+        generateValue: true
