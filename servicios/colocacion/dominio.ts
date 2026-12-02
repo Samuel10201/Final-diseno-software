@@ -1,5 +1,5 @@
 // Capa de entidades de Colocación: SolicitudCredito, EvaluacionCredito, Credito, Cuota, Desembolso.
-import { ErrorNegocio } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 export type Linea = 'hipotecario' | 'vehicular' | 'educativo' | 'libre_inversion';
 

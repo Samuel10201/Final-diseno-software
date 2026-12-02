@@ -15,7 +15,16 @@ const CLAVE_CANAL = 'erp-canal';
 
 /** Canal desde el que opera el cliente: portal web, app móvil o portal empresarial. */
 export const canalActual = () => sessionStorage.getItem(CLAVE_CANAL) ?? 'web';
-export const elegirCanal = (canal: string) => sessionStorage.setItem(CLAVE_CANAL, canal);
+
+/** El teléfono simulado es un iframe del mismo portal: los cambios de canal y de sesión se avisan a la ventana que lo contiene. */
+const avisarPortal = (evento: 'canal-cambiado' | 'sesion-vencida') => window.parent.dispatchEvent(new Event(evento));
+
+export function elegirCanal(canal: string): void {
+  sessionStorage.setItem(CLAVE_CANAL, canal);
+  avisarPortal('canal-cambiado');
+}
+
+export const cerrarSesion = () => { avisarPortal('sesion-vencida'); };
 
 export function sesionGuardada(): { token: string; usuario: Usuario } | null {
   try {
@@ -28,6 +37,7 @@ export function sesionGuardada(): { token: string; usuario: Usuario } | null {
 export function guardarSesion(s: { token: string; usuario: Usuario } | null): void {
   if (s) sessionStorage.setItem(CLAVE, JSON.stringify(s));
   else sessionStorage.removeItem(CLAVE);
+  sessionStorage.removeItem(CLAVE_CANAL); // cada sesión empieza en el portal web
   olvidarNombresClientes();
 }
 
@@ -78,7 +88,7 @@ export async function api<T = any>(ruta: string, metodo = 'GET', cuerpo?: unknow
     throw new ErrorApi('No hay conexión con el servidor', 0);
   }
   const datos = await r.json().catch(() => ({}));
-  if (r.status === 401 && token) window.dispatchEvent(new Event('sesion-vencida'));
+  if (r.status === 401 && token) avisarPortal('sesion-vencida');
   if (!r.ok) throw new ErrorApi(datos.error ?? `Error ${r.status}`, r.status);
   return datos as T;
 }

@@ -1,127 +1,88 @@
-// Canal del cliente (portal web / portal empresarial).
+// Secciones del cliente: cuentas, transferencias, pagos, CDT, créditos y notificaciones. Las usan todos los canales.
 import { useState } from 'react';
-import { api, canalActual, elegirCanal, useAccion, useCarga } from '../api.ts';
-import type { Usuario } from '../api.ts';
+import { api, useAccion, useCarga } from '../api.ts';
 import {
-  Aviso, Campo, Cifra, EstadoDe, Icono, Pestanas, ProgresoSolicitud, Tabla, Tarjeta, enPesos, etiqueta, fecha, fechaHora,
-  nombreCuenta, pesos, useConfirmar,
+  Aviso, Campo, EstadoDe, Icono, ProgresoSolicitud, Tabla, Tarjeta, decimal, enPesos, etiqueta, fecha, fechaHora, nombreCuenta, pesos, useConfirmar, usePaginas,
 } from '../ui.tsx';
 
-type Cuenta = { id_cuenta: number; numero: string; tipo: string; saldo: number; estado: string; ciudad: string };
-type Pestana = 'cuentas' | 'mover' | 'cdt' | 'creditos' | 'avisos';
+export type Cuenta = { id_cuenta: number; numero: string; tipo: string; saldo: number; estado: string; ciudad: string };
+export type Canal = { codigo: string; nombre: string; activo: boolean; tope_transaccion: number };
 
 const NOMBRE_TIPO: Record<string, string> = { ahorro: 'Cuenta de ahorros', corriente: 'Cuenta corriente' };
 const TASAS_CDT: Record<number, number> = { 90: 9.5, 180: 10.2, 360: 11, 540: 11.4 };
-
-export default function MisProductos({ usuario }: { usuario: Usuario }) {
-  const [pestana, setPestana] = useState<Pestana>('cuentas');
-  const avisos = useCarga<any[]>(() => api('/clientes/notificaciones'), [pestana]);
-  const sinLeer = (avisos.datos ?? []).filter((n) => !n.leida).length;
-  const [canal, setCanal] = useState(canalActual());
-  const canales = useCarga<any[]>(() => api('/operaciones/canales'));
-  const cuentas = useCarga<Cuenta[]>(() => api('/captacion/cuentas'));
-  const cdts = useCarga<any[]>(() => api('/captacion/cdts'));
-  const creditos = useCarga<any[]>(() => api('/colocacion/creditos'));
-  const refrescar = () => { cuentas.recargar(); cdts.recargar(); creditos.recargar(); };
-
-  const total = (cuentas.datos ?? []).reduce((s, c) => s + c.saldo, 0);
-  const totalCdt = (cdts.datos ?? []).filter((c) => c.estado === 'activo').reduce((s, c) => s + c.monto, 0);
-  const deuda = (creditos.datos ?? []).filter((c) => c.estado === 'vigente').reduce((s, c) => s + c.saldo_capital, 0);
-  const canalElegido = (canales.datos ?? []).find((x) => x.codigo === canal);
-  const persona = !usuario.nombre.match(/S\.A\.S|Ltda|S\.A\./);
-
-  return (
-    <>
-      <div className="saludo">
-        <h2>{persona ? `Hola, ${usuario.nombre.split(' ').slice(0, 2).join(' ')}` : usuario.nombre}</h2>
-        <label className="canal tenue">
-          Opera desde
-          <select value={canal} onChange={(e) => { elegirCanal(e.target.value); setCanal(e.target.value); }}>
-            {(canales.datos ?? []).filter((c) => c.codigo !== 'oficina').map((c) => (
-              <option key={c.codigo} value={c.codigo}>{c.nombre}{c.activo ? '' : ' (fuera de servicio)'}</option>
-            ))}
-          </select>
-          {canalElegido && (canalElegido.activo
-            ? <span>· tope por operación {pesos(canalElegido.tope_transaccion)}</span>
-            : <span className="estado estado-error"><span aria-hidden="true">✕</span>Canal suspendido por el administrador</span>)}
-        </label>
-      </div>
-      <div className="cifras">
-        <Cifra titulo="Saldo en cuentas" valor={pesos(total)} detalle={`${cuentas.datos?.length ?? 0} cuentas`} />
-        <Cifra titulo="Inversiones en CDT" valor={pesos(totalCdt)} detalle={`${(cdts.datos ?? []).filter((c) => c.estado === 'activo').length} activos`} />
-        <Cifra titulo="Saldo de créditos" valor={pesos(deuda)} detalle={deuda ? 'Capital pendiente' : 'Sin deudas vigentes'} />
-      </div>
-      <nav className="rapidas" aria-label="Accesos rápidos">
-        <button onClick={() => setPestana('mover')}><Icono nombre="transferir" />Transferir</button>
-        <button onClick={() => setPestana('mover')}><Icono nombre="pagar" />Pagar servicios</button>
-        <button onClick={() => setPestana('cdt')}><Icono nombre="cdt" />Abrir un CDT</button>
-        <button onClick={() => setPestana('creditos')}><Icono nombre="solicitar" />Solicitar crédito</button>
-      </nav>
-      <Pestanas activa={pestana} cambiar={setPestana}
-        opciones={[['cuentas', 'Cuentas y movimientos'], ['mover', 'Transferir y pagar'], ['cdt', 'CDT'], ['creditos', 'Créditos'],
-          ['avisos', `Notificaciones${sinLeer ? ` (${sinLeer})` : ''}`]]} />
-      <Aviso mensaje={cuentas.error} />
-      {pestana === 'cuentas' && <Cuentas cuentas={cuentas.datos} alAbrir={refrescar} />}
-      {pestana === 'mover' && <Mover cuentas={cuentas.datos ?? []} canal={canalElegido} alTerminar={refrescar} />}
-      {pestana === 'cdt' && <Cdts cuentas={cuentas.datos ?? []} cdts={cdts.datos} alTerminar={refrescar} />}
-      {pestana === 'creditos' && <Creditos cuentas={cuentas.datos ?? []} creditos={creditos.datos} alTerminar={refrescar} />}
-      {pestana === 'avisos' && <Avisos avisos={avisos.datos} alLeer={avisos.recargar} />}
-    </>
-  );
-}
 
 /** Selector de cuenta de origen: tipo, últimos dígitos y saldo disponible. */
 function SelectorCuenta({ cuentas, valor, cambiar }: { cuentas: Cuenta[]; valor: string; cambiar: (v: string) => void }) {
   return (
     <select value={valor || String(cuentas[0]?.id_cuenta ?? '')} onChange={(e) => cambiar(e.target.value)}>
-      {cuentas.map((c) => <option key={c.id_cuenta} value={c.id_cuenta}>{nombreCuenta(c)} · disponible {pesos(c.saldo)}</option>)}
+      {cuentas.map((c) => <option key={c.id_cuenta} value={c.id_cuenta}>{nombreCuenta(c)} · {pesos(c.saldo)}</option>)}
     </select>
   );
 }
 
-const cuentaDe = (cuentas: Cuenta[], id: string) => cuentas.find((c) => String(c.id_cuenta) === id) ?? cuentas[0];
+const cuentaDe = (cuentas: Cuenta[], id: string): Cuenta | undefined => cuentas.find((c) => String(c.id_cuenta) === id) ?? cuentas[0];
 
-function Cuentas({ cuentas, alAbrir }: { cuentas: Cuenta[] | null; alAbrir: () => void }) {
+/** Las operaciones salen de una cuenta: mientras no haya ninguna, se explica qué falta. */
+function SinCuenta({ cuentas }: { cuentas: Cuenta[] | null }) {
+  return <p className="vacio">{cuentas ? 'Para esta operación necesita una cuenta. Ábrala desde Inicio.' : 'Cargando…'}</p>;
+}
+
+/** Movimientos de una cuenta, del más reciente al más antiguo. `version` cambia cuando hay que volver a consultarlos. */
+function Movimientos({ id, version, porPagina, soloAncho }: { id: number; version: unknown; porPagina: number; soloAncho?: boolean }) {
+  const detalle = useCarga<any>(() => api(`/captacion/cuentas/${id}`), [id, version]);
+  if (!detalle.datos) return <Aviso mensaje={detalle.error} />;
+  return (
+    <div className={'movimientos' + (soloAncho ? ' solo-ancho' : '')}>
+      <Tarjeta titulo={`Movimientos · ${nombreCuenta(detalle.datos.cuenta)}`}
+        detalle={`Saldo leído de la ${detalle.datos.fuente_saldo === 'cache' ? 'caché de saldos (ElastiCache)' : 'base de datos (Aurora PostgreSQL)'}`}>
+        <Tabla key={id} lista porPagina={porPagina} filas={detalle.datos.movimientos} vacio="La cuenta aún no tiene movimientos" columnas={[
+          { titulo: 'Movimiento', valor: (m: any) => (
+            <span className={`movimiento ${m.tipo === 'debito' ? 'sale' : 'entra'}`}>
+              <Icono nombre={m.tipo === 'debito' ? 'sale' : 'entra'} />
+              <span>{etiqueta(m.concepto)}<small>{fechaHora(m.fecha)} · <span className="solo-ancho">transacción </span>#{m.id_transaccion}</small></span>
+            </span>) },
+          { titulo: 'Valor', num: true, valor: (m: any) => (m.tipo === 'debito'
+            ? <span>−{pesos(m.valor)}</span> : <span className="valor-entra">+{pesos(m.valor)}</span>) },
+          { titulo: 'Saldo', num: true, soloAncho: true, valor: (m: any) => <span className="tenue">{pesos(m.saldo_resultante)}</span> },
+        ]} />
+      </Tarjeta>
+    </div>
+  );
+}
+
+/** Motivo por el que el valor no se puede mover: el saldo de la cuenta o el tope del canal. */
+function impedimento(cuenta: Cuenta, valor: string, canal?: Canal): string | undefined {
+  if (Number(valor) > cuenta.saldo) return 'Supera el saldo disponible de la cuenta';
+  if (canal && Number(valor) > canal.tope_transaccion) return `Supera el tope de ${canal.nombre}: ${pesos(canal.tope_transaccion)} por operación`;
+  return undefined;
+}
+
+export function Cuentas({ cuentas, alAbrir }: { cuentas: Cuenta[] | null; alAbrir: () => void }) {
   const [elegida, setElegida] = useState<number | null>(null);
   const [abriendo, setAbriendo] = useState(false);
   const id = elegida ?? cuentas?.[0]?.id_cuenta ?? null;
-  const detalle = useCarga<any>(() => (id ? api(`/captacion/cuentas/${id}`) : Promise.resolve(null)), [id, cuentas]);
 
   return (
-    <div className="columna">
-      <div className="cuentas">
-        {(cuentas ?? []).map((c) => (
-          <button key={c.id_cuenta} className={'cuenta-tarjeta' + (c.id_cuenta === id ? ' activa' : '')} onClick={() => setElegida(c.id_cuenta)}
-            aria-pressed={c.id_cuenta === id}>
-            <span className="cuenta-tipo"><Icono nombre={c.tipo} />{NOMBRE_TIPO[c.tipo] ?? etiqueta(c.tipo)}</span>
-            <small>N.º {c.numero}</small>
-            <small>Saldo disponible</small>
-            <strong>{pesos(c.saldo)}</strong>
-            <EstadoDe valor={c.estado} />
-          </button>
-        ))}
-        {!abriendo && (
-          <button className="cuenta-tarjeta cuenta-nueva" onClick={() => setAbriendo(true)}>
-            <Icono nombre="solicitar" />Abrir otra cuenta
-          </button>
-        )}
-      </div>
+    <div className="rejilla">
       {abriendo && <AbrirCuenta cuentas={cuentas ?? []} alTerminar={(abierta) => { setAbriendo(false); if (abierta) alAbrir(); }} />}
-      {detalle.datos && (
-        <Tarjeta titulo={`Movimientos · ${nombreCuenta(detalle.datos.cuenta)}`}
-          detalle={`Saldo leído de la ${detalle.datos.fuente_saldo === 'cache' ? 'caché de saldos (ElastiCache)' : 'base de datos (Aurora PostgreSQL)'}`}>
-          <Tabla filas={detalle.datos.movimientos} vacio="La cuenta aún no tiene movimientos" columnas={[
-            { titulo: 'Movimiento', valor: (m: any) => (
-              <span className={`movimiento ${m.tipo === 'debito' ? 'sale' : 'entra'}`}>
-                <Icono nombre={m.tipo === 'debito' ? 'sale' : 'entra'} />
-                <span>{etiqueta(m.concepto)}<small>{fechaHora(m.fecha)} · transacción #{m.id_transaccion}</small></span>
-              </span>) },
-            { titulo: 'Valor', num: true, valor: (m: any) => (m.tipo === 'debito'
-              ? <span>−{pesos(m.valor)}</span> : <span className="valor-entra">+{pesos(m.valor)}</span>) },
-            { titulo: 'Saldo', num: true, valor: (m: any) => <span className="tenue">{pesos(m.saldo_resultante)}</span> },
-          ]} />
+      <div className="mis-cuentas">
+        <Tarjeta titulo="Mis cuentas" accion={!abriendo && (
+          <button onClick={() => setAbriendo(true)}>{cuentas?.length === 0 ? 'Abrir mi primera cuenta' : 'Abrir otra cuenta'}</button>)}>
+          {cuentas?.length === 0 && <p className="vacio">Aún no tiene cuentas</p>}
+          <div className="cuentas">
+            {(cuentas ?? []).map((c) => (
+              <button key={c.id_cuenta} className={'cuenta-tarjeta' + (c.id_cuenta === id ? ' activa' : '')} onClick={() => setElegida(c.id_cuenta)}
+                aria-pressed={c.id_cuenta === id}>
+                <span className="cuenta-tipo"><Icono nombre={c.tipo} />{NOMBRE_TIPO[c.tipo] ?? etiqueta(c.tipo)}</span>
+                <small>N.º {c.numero}</small>
+                <strong>{pesos(c.saldo)}</strong>
+                <EstadoDe valor={c.estado} />
+              </button>
+            ))}
+          </div>
         </Tarjeta>
-      )}
+      </div>
+      {id && <Movimientos id={id} version={cuentas} porPagina={6} />}
     </div>
   );
 }
@@ -147,7 +108,7 @@ function AbrirCuenta({ cuentas, alTerminar }: { cuentas: Cuenta[]; alTerminar: (
   }
 
   return (
-    <Tarjeta titulo="Abrir otra cuenta" accion={<button className="enlace" onClick={() => alTerminar(false)}>Cancelar</button>}>
+    <Tarjeta ancho titulo="Abrir una cuenta" accion={<button className="enlace" onClick={() => alTerminar(false)}>Cancelar</button>}>
       <div className="opciones-tipo" role="radiogroup" aria-label="Tipo de cuenta">
         {(['ahorro', 'corriente'] as const).map((t) => (
           <button key={t} role="radio" aria-checked={tipo === t} className={tipo === t ? 'activa' : ''} onClick={() => setTipo(t)}>
@@ -166,138 +127,174 @@ function AbrirCuenta({ cuentas, alTerminar }: { cuentas: Cuenta[]; alTerminar: (
   );
 }
 
-function Mover({ cuentas, canal, alTerminar }: { cuentas: Cuenta[]; canal: any; alTerminar: () => void }) {
-  const convenios = useCarga<any[]>(() => api('/operaciones/convenios'));
-  const t = useAccion();
-  const p = useAccion();
-  const [confirmar, dialogo] = useConfirmar();
-  const [tr, setTr] = useState({ origen: '', numero: '', valor: '' });
-  const [pg, setPg] = useState({ origen: '', convenio: '', referencia: '', valor: '' });
-  const origenTr = cuentaDe(cuentas, tr.origen);
-  const origenPg = cuentaDe(cuentas, pg.origen);
-  const excede = (c: Cuenta | undefined, v: string) => (c && Number(v) > c.saldo ? 'Supera el saldo disponible de la cuenta' : undefined);
+type PropsOperacion = { cuentas: Cuenta[] | null; canal?: Canal; alTerminar: () => void };
 
-  async function transferir() {
+export function Transferir({ cuentas, canal, alTerminar }: PropsOperacion) {
+  const t = useAccion();
+  const [confirmar, dialogo] = useConfirmar();
+  const [f, setF] = useState({ origen: '', numero: '', valor: '' });
+  const origen = cuentaDe(cuentas ?? [], f.origen);
+  if (!origen) return <SinCuenta cuentas={cuentas} />;
+  const impide = impedimento(origen, f.valor, canal);
+
+  async function transferir(desde: Cuenta) {
     t.limpiar();
-    const destino = await t.ejecutar(() => api(`/captacion/cuentas/numero/${tr.numero.trim()}`));
+    const destino = await t.ejecutar(() => api(`/captacion/cuentas/numero/${f.numero.trim()}`));
     if (!destino) return;
     const ok = await confirmar({
       titulo: '¿Confirma la transferencia?',
-      filas: [['Desde', nombreCuenta(origenTr)], ['Hacia', `${NOMBRE_TIPO[destino.tipo] ?? 'Cuenta'} N.º ${destino.numero}`],
-        ['Valor', pesos(Number(tr.valor))], ['Canal', canal?.nombre ?? 'Portal web']],
+      filas: [['Desde', nombreCuenta(desde)], ['Hacia', `${NOMBRE_TIPO[destino.tipo] ?? 'Cuenta'} N.º ${destino.numero}`],
+        ['Valor', pesos(Number(f.valor))], ['Canal', canal?.nombre ?? 'Portal web']],
       nota: 'Revise el número de la cuenta destino: una transferencia aplicada no se reversa desde el portal.',
-      boton: `Transferir ${pesos(Number(tr.valor))}`,
+      boton: `Transferir ${pesos(Number(f.valor))}`,
     });
     if (!ok) return;
     const r = await t.ejecutar(() => api('/operaciones/transacciones', 'POST', {
-      tipo: 'transferencia', valor: Number(tr.valor), id_cuenta_origen: origenTr.id_cuenta, id_cuenta_destino: destino.id_cuenta,
+      tipo: 'transferencia', valor: Number(f.valor), id_cuenta_origen: desde.id_cuenta, id_cuenta_destino: destino.id_cuenta,
     }), (r: any) => `Transferencia aplicada. Comprobante #${r.transaccion.id_transaccion}. Nuevo saldo: ${pesos(r.saldo_origen)}`);
-    if (r) { setTr({ ...tr, numero: '', valor: '' }); alTerminar(); }
-  }
-
-  async function pagar() {
-    const convenio = (convenios.datos ?? []).find((c) => String(c.id_convenio) === pg.convenio) ?? convenios.datos?.[0];
-    const ok = await confirmar({
-      titulo: '¿Confirma el pago?',
-      filas: [['Desde', nombreCuenta(origenPg)], ['Convenio', convenio?.empresa ?? '—'], ['Referencia', pg.referencia], ['Valor', pesos(Number(pg.valor))]],
-      boton: `Pagar ${pesos(Number(pg.valor))}`,
-    });
-    if (!ok) return;
-    const r = await p.ejecutar(() => api('/operaciones/transacciones', 'POST', {
-      tipo: 'pago_recaudo', valor: Number(pg.valor), id_cuenta_origen: origenPg.id_cuenta, id_convenio: convenio?.id_convenio, referencia: pg.referencia,
-    }), (r: any) => `Pago aplicado. Comprobante #${r.transaccion.id_transaccion}. Nuevo saldo: ${pesos(r.saldo_origen)}`);
-    if (r) { setPg({ ...pg, referencia: '', valor: '' }); alTerminar(); }
+    if (r) { setF({ ...f, numero: '', valor: '' }); alTerminar(); }
   }
 
   return (
     <div className="rejilla">
-      <Tarjeta titulo="Transferir a otra cuenta" detalle={canal ? `Tope en ${canal.nombre}: ${pesos(canal.tope_transaccion)} por operación` : undefined}>
-        <form className="formulario" onSubmit={(e) => { e.preventDefault(); transferir(); }}>
-          <Campo etiqueta="Desde"><SelectorCuenta cuentas={cuentas} valor={tr.origen} cambiar={(v) => setTr({ ...tr, origen: v })} /></Campo>
+      <Tarjeta titulo="Transferir a otra cuenta" detalle="Se aplica de inmediato">
+        <form className="formulario" onSubmit={(e) => { e.preventDefault(); transferir(origen); }}>
+          <Campo etiqueta="Desde"><SelectorCuenta cuentas={cuentas ?? []} valor={f.origen} cambiar={(v) => setF({ ...f, origen: v })} /></Campo>
           <Campo etiqueta="Número de la cuenta destino" ayuda="Prueba con 4000000048 (Valentina Gómez)">
-            <input value={tr.numero} onChange={(e) => setTr({ ...tr, numero: e.target.value.replace(/\D/g, '') })} required inputMode="numeric" />
+            <input value={f.numero} onChange={(e) => setF({ ...f, numero: e.target.value.replace(/\D/g, '') })} required inputMode="numeric" />
           </Campo>
-          <Campo etiqueta="Valor" ayuda={excede(origenTr, tr.valor) ?? enPesos(tr.valor)}>
-            <input type="number" min="1" value={tr.valor} onChange={(e) => setTr({ ...tr, valor: e.target.value })} required />
+          <Campo etiqueta="Valor" ayuda={impide ?? enPesos(f.valor)} error={!!impide}>
+            <input type="number" min="1" inputMode="numeric" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} required />
           </Campo>
           <Aviso mensaje={t.mensaje} />
-          <button className="primario" disabled={t.ocupado || !!excede(origenTr, tr.valor)}>Revisar y transferir</button>
+          <button className="primario" disabled={t.ocupado || !!impide || canal?.activo === false}>Revisar y transferir</button>
         </form>
       </Tarjeta>
-      <Tarjeta titulo="Pagar servicios e impuestos" detalle="Recaudo por convenio">
-        <form className="formulario" onSubmit={(e) => { e.preventDefault(); pagar(); }}>
-          <Campo etiqueta="Desde"><SelectorCuenta cuentas={cuentas} valor={pg.origen} cambiar={(v) => setPg({ ...pg, origen: v })} /></Campo>
-          <Campo etiqueta="Convenio">
-            <select value={pg.convenio} onChange={(e) => setPg({ ...pg, convenio: e.target.value })}>
-              {(convenios.datos ?? []).map((c) => <option key={c.id_convenio} value={c.id_convenio}>{c.empresa}</option>)}
-            </select>
-          </Campo>
-          <div className="fila-campos">
-            <Campo etiqueta="Referencia de pago"><input value={pg.referencia} onChange={(e) => setPg({ ...pg, referencia: e.target.value })} required /></Campo>
-            <Campo etiqueta="Valor" ayuda={excede(origenPg, pg.valor) ?? enPesos(pg.valor)}>
-              <input type="number" min="1" value={pg.valor} onChange={(e) => setPg({ ...pg, valor: e.target.value })} required />
-            </Campo>
-          </div>
-          <Aviso mensaje={p.mensaje} />
-          <button className="primario" disabled={p.ocupado || !!excede(origenPg, pg.valor)}>Revisar y pagar</button>
-        </form>
-      </Tarjeta>
+      <Movimientos id={origen.id_cuenta} version={cuentas} porPagina={4} soloAncho />
       {dialogo}
     </div>
   );
 }
 
-function Cdts({ cuentas, cdts, alTerminar }: { cuentas: Cuenta[]; cdts: any[] | null; alTerminar: () => void }) {
+export function Pagar({ cuentas, canal, alTerminar }: PropsOperacion) {
+  const convenios = useCarga<any[]>(() => api('/operaciones/convenios'));
+  const p = useAccion();
+  const [confirmar, dialogo] = useConfirmar();
+  const [f, setF] = useState({ origen: '', convenio: '', referencia: '', valor: '' });
+  const origen = cuentaDe(cuentas ?? [], f.origen);
+  if (!origen) return <SinCuenta cuentas={cuentas} />;
+  const impide = impedimento(origen, f.valor, canal);
+
+  async function pagar(desde: Cuenta) {
+    const convenio = (convenios.datos ?? []).find((c) => String(c.id_convenio) === f.convenio) ?? convenios.datos?.[0];
+    const ok = await confirmar({
+      titulo: '¿Confirma el pago?',
+      filas: [['Desde', nombreCuenta(desde)], ['Convenio', convenio?.empresa ?? '—'], ['Referencia', f.referencia], ['Valor', pesos(Number(f.valor))],
+        ['Canal', canal?.nombre ?? 'Portal web']],
+      boton: `Pagar ${pesos(Number(f.valor))}`,
+    });
+    if (!ok) return;
+    const r = await p.ejecutar(() => api('/operaciones/transacciones', 'POST', {
+      tipo: 'pago_recaudo', valor: Number(f.valor), id_cuenta_origen: desde.id_cuenta, id_convenio: convenio?.id_convenio, referencia: f.referencia,
+    }), (r: any) => `Pago aplicado. Comprobante #${r.transaccion.id_transaccion}. Nuevo saldo: ${pesos(r.saldo_origen)}`);
+    if (r) { setF({ ...f, referencia: '', valor: '' }); alTerminar(); }
+  }
+
+  return (
+    <div className="rejilla">
+      <Tarjeta titulo="Pagar servicios e impuestos" detalle="Recaudo por convenio">
+        <form className="formulario" onSubmit={(e) => { e.preventDefault(); pagar(origen); }}>
+          <Campo etiqueta="Desde"><SelectorCuenta cuentas={cuentas ?? []} valor={f.origen} cambiar={(v) => setF({ ...f, origen: v })} /></Campo>
+          <Campo etiqueta="Convenio">
+            <select value={f.convenio} onChange={(e) => setF({ ...f, convenio: e.target.value })}>
+              {(convenios.datos ?? []).map((c) => <option key={c.id_convenio} value={c.id_convenio}>{c.empresa}</option>)}
+            </select>
+          </Campo>
+          <Campo etiqueta="Referencia de pago"><input value={f.referencia} onChange={(e) => setF({ ...f, referencia: e.target.value })} required /></Campo>
+          <Campo etiqueta="Valor" ayuda={impide ?? enPesos(f.valor)} error={!!impide}>
+            <input type="number" min="1" inputMode="numeric" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} required />
+          </Campo>
+          <Aviso mensaje={p.mensaje} />
+          <button className="primario" disabled={p.ocupado || !!impide || canal?.activo === false}>Revisar y pagar</button>
+        </form>
+      </Tarjeta>
+      <Movimientos id={origen.id_cuenta} version={cuentas} porPagina={5} soloAncho />
+      {dialogo}
+    </div>
+  );
+}
+
+/** CDT del cliente: constituir, consultar y redimir. La usan el cliente y, desde la ficha, el asesor. */
+export function Cdts({ cuentas, cdts, alTerminar, titulo = 'Mis CDT' }: { cuentas: Cuenta[] | null; cdts: any[] | null; alTerminar: () => void; titulo?: string }) {
   const a = useAccion();
+  const redencion = useAccion();
   const [confirmar, dialogo] = useConfirmar();
   const [f, setF] = useState({ origen: '', monto: '', plazo: '180' });
-  const origen = cuentaDe(cuentas, f.origen);
+  const origen = cuentaDe(cuentas ?? [], f.origen);
+  if (!origen) return <SinCuenta cuentas={cuentas} />;
   const vence = new Date(Date.now() + Number(f.plazo) * 86_400_000).toISOString();
 
-  async function constituir() {
+  async function constituir(desde: Cuenta) {
     const ok = await confirmar({
       titulo: '¿Constituir el CDT?',
-      filas: [['Monto', pesos(Number(f.monto))], ['Plazo', `${f.plazo} días`], ['Tasa', `${TASAS_CDT[Number(f.plazo)]} % E.A.`],
-        ['Vence', fecha(vence)], ['Se debita de', nombreCuenta(origen)]],
+      filas: [['Monto', pesos(Number(f.monto))], ['Plazo', `${f.plazo} días`], ['Tasa', `${decimal(TASAS_CDT[Number(f.plazo)])} % E.A.`],
+        ['Vence', fecha(vence)], ['Se debita de', nombreCuenta(desde)]],
       nota: 'El dinero queda invertido hasta el vencimiento.',
       boton: 'Constituir',
     });
     if (!ok) return;
     const r = await a.ejecutar(() => api('/captacion/cdts', 'POST', {
-      id_cuenta_origen: origen.id_cuenta, monto: Number(f.monto), plazo_dias: Number(f.plazo),
-    }), (c: any) => `CDT constituido a ${c.tasa_ea} % E.A. Interés estimado al vencimiento: ${pesos(c.interes_estimado)}`);
+      id_cuenta_origen: desde.id_cuenta, monto: Number(f.monto), plazo_dias: Number(f.plazo),
+    }), (c: any) => `CDT constituido a ${decimal(c.tasa_ea)} % E.A. Interés estimado al vencimiento: ${pesos(c.interes_estimado)}`);
     if (r) { setF({ ...f, monto: '' }); alTerminar(); }
   }
 
-  const ayudaMonto = Number(f.monto) > origen?.saldo ? 'Supera el saldo disponible de la cuenta'
-    : f.monto && Number(f.monto) < 1_000_000 ? 'El monto mínimo es $ 1.000.000' : enPesos(f.monto);
+  async function redimir(c: any) {
+    const destino = (cuentas ?? []).find((x) => x.id_cuenta === c.id_cuenta_origen);
+    const ok = await confirmar({
+      titulo: c.vencido ? '¿Redimir el CDT?' : '¿Redimir el CDT antes del vencimiento?',
+      filas: [['Vence', fecha(c.fecha_vencimiento)], ['Capital', pesos(c.liquidacion.capital)], ['Intereses', pesos(c.liquidacion.interes)],
+        ['Total a recibir', pesos(c.liquidacion.total)], ['Se abona en', destino ? nombreCuenta(destino) : 'la cuenta de origen']],
+      nota: c.vencido ? undefined : 'La redención anticipada devuelve el capital y no paga intereses.',
+      boton: `Redimir ${pesos(c.liquidacion.total)}`,
+      peligro: !c.vencido,
+    });
+    if (!ok) return;
+    const r = await redencion.ejecutar(() => api(`/captacion/cdts/${c.id_cdt}/redencion`, 'POST'),
+      (x: any) => `CDT redimido. Se abonaron ${pesos(x.liquidacion.total)} con la transacción #${x.id_transaccion_redencion}`);
+    if (r) alTerminar();
+  }
+
+  const impide = impedimento(origen, f.monto) ?? (f.monto && Number(f.monto) < 1_000_000 ? 'El monto mínimo es $ 1.000.000' : undefined);
 
   return (
     <div className="rejilla">
       <Tarjeta titulo="Constituir un CDT" detalle="Monto mínimo $ 1.000.000">
-        <form className="formulario" onSubmit={(e) => { e.preventDefault(); constituir(); }}>
-          <Campo etiqueta="Debitar de"><SelectorCuenta cuentas={cuentas} valor={f.origen} cambiar={(v) => setF({ ...f, origen: v })} /></Campo>
-          <div className="fila-campos">
-            <Campo etiqueta="Monto" ayuda={ayudaMonto}>
-              <input type="number" min="1000000" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value })} required />
+        <form className="formulario" onSubmit={(e) => { e.preventDefault(); constituir(origen); }}>
+          <Campo etiqueta="Debitar de"><SelectorCuenta cuentas={cuentas ?? []} valor={f.origen} cambiar={(v) => setF({ ...f, origen: v })} /></Campo>
+          <div className="fila-campos fila-cdt">
+            <Campo etiqueta="Monto" ayuda={impide ?? enPesos(f.monto)} error={!!impide}>
+              <input type="number" min="1000000" inputMode="numeric" value={f.monto} onChange={(e) => setF({ ...f, monto: e.target.value })} required />
             </Campo>
             <Campo etiqueta="Plazo">
               <select value={f.plazo} onChange={(e) => setF({ ...f, plazo: e.target.value })}>
-                {Object.entries(TASAS_CDT).map(([d, tasa]) => <option key={d} value={d}>{d} días · {tasa} % E.A.</option>)}
+                {Object.entries(TASAS_CDT).map(([d, tasa]) => <option key={d} value={d}>{d} días · {decimal(tasa)} % E.A.</option>)}
               </select>
             </Campo>
           </div>
           <Aviso mensaje={a.mensaje} />
-          <button className="primario" disabled={a.ocupado || Number(f.monto) > (origen?.saldo ?? 0)}>Revisar y constituir</button>
+          <button className="primario" disabled={a.ocupado || !!impide}>Revisar y constituir</button>
         </form>
       </Tarjeta>
-      <Tarjeta titulo="Mis CDT">
-        <Tabla filas={cdts} vacio="No tiene CDT" columnas={[
+      <Tarjeta titulo={titulo} detalle="Al vencimiento pagan capital e intereses">
+        <Aviso mensaje={redencion.mensaje} />
+        <Tabla filas={cdts} porPagina={5} vacio="No tiene CDT" columnas={[
           { titulo: 'Monto', num: true, valor: (c: any) => pesos(c.monto) },
           { titulo: 'Plazo', valor: (c: any) => `${c.plazo_dias} días` },
-          { titulo: 'Tasa', num: true, valor: (c: any) => `${c.tasa_ea} %` },
+          { titulo: 'Tasa', num: true, valor: (c: any) => `${decimal(c.tasa_ea)} %` },
           { titulo: 'Vence', nowrap: true, valor: (c: any) => fecha(c.fecha_vencimiento) },
           { titulo: 'Estado', valor: (c: any) => <EstadoDe valor={c.estado} /> },
+          { titulo: '', valor: (c: any) => c.estado === 'activo' && <button className="enlace" disabled={redencion.ocupado} onClick={() => redimir(c)}>Redimir</button> },
         ]} />
       </Tarjeta>
       {dialogo}
@@ -305,8 +302,9 @@ function Cdts({ cuentas, cdts, alTerminar }: { cuentas: Cuenta[]; cdts: any[] | 
   );
 }
 
-function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; creditos: any[] | null; alTerminar: () => void }) {
+export function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; creditos: any[] | null; alTerminar: () => void }) {
   const solicitudes = useCarga<any[]>(() => api('/colocacion/solicitudes'));
+  const paginaSolicitudes = usePaginas<any>(solicitudes.datos, 3);
   const [elegido, setElegido] = useState<number | null>(null);
   const detalle = useCarga<any>(() => (elegido ? api(`/colocacion/creditos/${elegido}`) : Promise.resolve(null)), [elegido]);
   const pago = useAccion();
@@ -340,6 +338,7 @@ function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; credit
   }
   async function pagar() {
     const origen = cuentaDe(cuentas, cuentaPago);
+    if (!origen) return;
     const ok = await confirmar({
       titulo: `¿Pagar la cuota ${proxima?.numero ?? ''}?`,
       filas: [['Crédito', detalle.datos.numero], ['Vence', fecha(proxima?.fecha_vencimiento)],
@@ -355,48 +354,34 @@ function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; credit
 
   return (
     <div className="rejilla">
-      <div className="columna">
-        <Tarjeta titulo="Mis créditos" detalle="Seleccione uno para ver su plan de pagos">
-          <Tabla filas={creditos} vacio="No tiene créditos" seleccion={(c: any) => setElegido(c.id_credito)} activa={(c: any) => c.id_credito === elegido} columnas={[
-            { titulo: 'Número', valor: (c: any) => c.numero },
-            { titulo: 'Línea', valor: (c: any) => etiqueta(c.linea) },
-            { titulo: 'Saldo', num: true, valor: (c: any) => pesos(c.saldo_capital) },
-            { titulo: 'Estado', valor: (c: any) => <EstadoDe valor={c.estado} /> },
+      <Tarjeta ancho titulo="Mis créditos" detalle="Seleccione uno para ver su plan de pagos">
+        <Tabla filas={creditos} vacio="No tiene créditos" seleccion={(c: any) => setElegido(c.id_credito)} activa={(c: any) => c.id_credito === elegido} columnas={[
+          { titulo: 'Número', valor: (c: any) => c.numero },
+          { titulo: 'Línea', valor: (c: any) => etiqueta(c.linea) },
+          { titulo: 'Saldo', num: true, valor: (c: any) => pesos(c.saldo_capital) },
+          { titulo: 'Estado', valor: (c: any) => <EstadoDe valor={c.estado} /> },
+        ]} />
+      </Tarjeta>
+      {detalle.datos && (
+        <Tarjeta ancho titulo={`Plan de pagos ${detalle.datos.numero}`} detalle={`${decimal(detalle.datos.tasa_ea)} % E.A. · ${detalle.datos.plazo_meses} meses`}>
+          {detalle.datos.estado === 'vigente' && proxima && (
+            <div className="acciones">
+              <select value={cuentaPago} onChange={(e) => setCuentaPago(e.target.value)} style={{ width: 'auto' }} aria-label="Cuenta para pagar">
+                {cuentas.map((c) => <option key={c.id_cuenta} value={c.id_cuenta}>{nombreCuenta(c)} · {pesos(c.saldo)}</option>)}
+              </select>
+              <button className="primario" disabled={pago.ocupado || !cuentas.length} onClick={pagar}>Pagar la cuota {proxima.numero}</button>
+            </div>
+          )}
+          <Aviso mensaje={pago.mensaje} />
+          <Tabla key={detalle.datos.id_credito} porPagina={6} filas={detalle.datos.cuotas} columnas={[
+            { titulo: 'N.º', valor: (q: any) => q.numero },
+            { titulo: 'Vence', nowrap: true, valor: (q: any) => fecha(q.fecha_vencimiento) },
+            { titulo: 'Capital', num: true, valor: (q: any) => pesos(q.capital) },
+            { titulo: 'Interés', num: true, valor: (q: any) => pesos(q.interes) },
+            { titulo: 'Estado', valor: (q: any) => <EstadoDe valor={q.estado} /> },
           ]} />
         </Tarjeta>
-        {detalle.datos && (
-          <Tarjeta titulo={`Plan de pagos ${detalle.datos.numero}`} detalle={`${detalle.datos.tasa_ea} % E.A. · ${detalle.datos.plazo_meses} meses`}>
-            {detalle.datos.estado === 'vigente' && proxima && (
-              <div className="acciones">
-                <select value={cuentaPago} onChange={(e) => setCuentaPago(e.target.value)} style={{ width: 'auto' }} aria-label="Cuenta para pagar">
-                  {cuentas.map((c) => <option key={c.id_cuenta} value={c.id_cuenta}>{nombreCuenta(c)} · {pesos(c.saldo)}</option>)}
-                </select>
-                <button className="primario" disabled={pago.ocupado} onClick={pagar}>Pagar la cuota {proxima.numero}</button>
-              </div>
-            )}
-            <Aviso mensaje={pago.mensaje} />
-            <Tabla filas={detalle.datos.cuotas} columnas={[
-              { titulo: 'N.º', valor: (q: any) => q.numero },
-              { titulo: 'Vence', nowrap: true, valor: (q: any) => fecha(q.fecha_vencimiento) },
-              { titulo: 'Capital', num: true, valor: (q: any) => pesos(q.capital) },
-              { titulo: 'Interés', num: true, valor: (q: any) => pesos(q.interes) },
-              { titulo: 'Estado', valor: (q: any) => <EstadoDe valor={q.estado} /> },
-            ]} />
-          </Tarjeta>
-        )}
-        <Tarjeta titulo="Mis solicitudes" detalle="Etapas de cada solicitud, de la radicación al desembolso">
-          {(solicitudes.datos ?? []).length === 0 ? <p className="tenue">Sin solicitudes</p> : (
-            <ul className="lista-solicitudes">
-              {(solicitudes.datos ?? []).map((s: any) => (
-                <li key={s.id_solicitud}>
-                  <div className="tarjeta-cab"><strong>{etiqueta(s.linea)} · {pesos(s.monto)}</strong><span className="tenue">Solicitud #{s.id_solicitud}</span></div>
-                  <ProgresoSolicitud estado={s.estado} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Tarjeta>
-      </div>
+      )}
       <Tarjeta titulo="Solicitar un crédito" detalle="La cuota no puede superar el 40 % de sus ingresos">
         <form className="formulario" onSubmit={(e) => { e.preventDefault(); solicitar(); }}>
           <Campo etiqueta="Línea">
@@ -428,23 +413,49 @@ function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; credit
           </div>
         </form>
       </Tarjeta>
+      <Tarjeta titulo="Mis solicitudes" detalle="Etapas de cada solicitud, de la radicación al desembolso">
+        {(solicitudes.datos ?? []).length === 0 ? <p className="tenue">Sin solicitudes</p> : (
+          <ul className="lista-solicitudes">
+            {paginaSolicitudes.visibles.map((s: any) => (
+              <li key={s.id_solicitud}>
+                <div className="tarjeta-cab"><strong>{etiqueta(s.linea)} · {pesos(s.monto)}</strong><span className="tenue">Solicitud #{s.id_solicitud}</span></div>
+                <ProgresoSolicitud estado={s.estado} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {paginaSolicitudes.paginador}
+      </Tarjeta>
       {dialogo}
     </div>
   );
 }
 
 /** Notificaciones por SMS y correo (simuladas: en producción salen por Amazon SNS y SES). */
-function Avisos({ avisos, alLeer }: { avisos: any[] | null; alLeer: () => void }) {
+export function Avisos({ avisos, alLeer }: { avisos: any[] | null; alLeer: () => void }) {
+  const a = useAccion();
+  const pagina = usePaginas(avisos, 8);
   return (
-    <Tarjeta titulo="Notificaciones" detalle="Mensajes enviados por SMS y correo electrónico (simulados en el prototipo)">
-      <Tabla filas={avisos} vacio="No tiene notificaciones" columnas={[
-        { titulo: 'Fecha', nowrap: true, valor: (n: any) => fechaHora(n.fecha) },
-        { titulo: 'Medio', valor: (n: any) => (n.canal === 'sms' ? 'SMS' : 'Correo') },
-        { titulo: 'Asunto', valor: (n: any) => (n.leida ? n.asunto : <strong>{n.asunto}</strong>) },
-        { titulo: 'Mensaje', valor: (n: any) => n.mensaje },
-        { titulo: '', valor: (n: any) => !n.leida && (
-          <button className="enlace nowrap" onClick={async () => { await api(`/clientes/notificaciones/${n.id_notificacion}`, 'PATCH'); alLeer(); }}>Marcar leída</button>) },
-      ]} />
+    <Tarjeta titulo="Mensajes del banco" detalle="Enviados por SMS y correo electrónico (simulados en el prototipo)">
+      <Aviso mensaje={a.mensaje} />
+      {!avisos ? <p className="tenue">Cargando…</p> : avisos.length === 0 ? <p className="vacio">No tiene notificaciones</p> : (
+        <ul className="lista-avisos">
+          {pagina.visibles.map((n) => (
+            <li key={n.id_notificacion} className={n.leida ? '' : 'sin-leer'}>
+              <div>
+                <strong>{n.asunto}</strong>
+                <p>{n.mensaje}</p>
+                <small className="tenue">{fechaHora(n.fecha)} · {n.canal === 'sms' ? 'SMS' : 'Correo'}</small>
+              </div>
+              {!n.leida && (
+                <button className="enlace nowrap" disabled={a.ocupado} onClick={async () => {
+                  if (await a.ejecutar(() => api(`/clientes/notificaciones/${n.id_notificacion}`, 'PATCH'))) alLeer();
+                }}>Marcar leída</button>)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {pagina.paginador}
     </Tarjeta>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, useAccion, useCarga, useNombresClientes } from '../api.ts';
 import type { Usuario } from '../api.ts';
 import {
-  Aviso, Campo, Cifra, Estado, EstadoDe, Pestanas, ProgresoSolicitud, Tabla, Tarjeta, etiqueta, fecha, nombreCuenta, pesos, useConfirmar,
+  Aviso, Campo, Cifra, Cifras, Estado, EstadoDe, Pestanas, ProgresoSolicitud, Tabla, Tarjeta, cuantos, etiqueta, fecha, nombreCuenta, pesos, useConfirmar,
 } from '../ui.tsx';
 
 const POR_ATENDER = ['radicada', 'analizada', 'escalada'];
@@ -45,7 +45,7 @@ function Bandeja({ usuario }: { usuario: Usuario }) {
         {solicitudes.datos && filas.length === 0 ? (
           <p className="vacio">{filtro === 'atender' ? 'No hay solicitudes pendientes. Bandeja al día.' : 'Sin solicitudes en este estado'}</p>
         ) : (
-          <Tabla filas={solicitudes.datos ? filas : null} seleccion={setElegida} activa={(s: any) => s.id_solicitud === elegida?.id_solicitud} columnas={[
+          <Tabla key={filtro} porPagina={6} filas={solicitudes.datos ? filas : null} seleccion={setElegida} activa={(s: any) => s.id_solicitud === elegida?.id_solicitud} columnas={[
             { titulo: 'Cliente', valor: (s: any) => <>{nombre(s.id_cliente)}<span className="secundario">Solicitud #{s.id_solicitud} · {fecha(s.fecha)}</span></> },
             { titulo: 'Línea', valor: (s: any) => etiqueta(s.linea) },
             { titulo: 'Monto', num: true, valor: (s: any) => <>{pesos(s.monto)}<span className="secundario">{s.plazo_meses} meses</span></> },
@@ -58,7 +58,7 @@ function Bandeja({ usuario }: { usuario: Usuario }) {
         )}
       </Tarjeta>
       {elegida ? <Evaluacion key={elegida.id_solicitud} solicitud={elegida} cliente={nombre(elegida.id_cliente)} alCambiar={solicitudes.recargar} /> : (
-        <Tarjeta titulo="Evaluación"><p className="tenue">Seleccione una solicitud de la bandeja para evaluarla.</p></Tarjeta>
+        <Tarjeta titulo="Evaluación"><p className="vacio">Seleccione una solicitud de la bandeja para evaluarla.</p></Tarjeta>
       )}
     </div>
   );
@@ -94,16 +94,19 @@ function Evaluacion({ solicitud, cliente, alCambiar }: { solicitud: any; cliente
       peligro: decision === 'rechazar',
     });
     if (!ok) return;
-    await accion.ejecutar(() => api(`/colocacion/solicitudes/${s.id_solicitud}/decision`, 'POST', { decision, observacion }),
+    // Colocación responde con error de atribución al escalar, pero la solicitud ya pasó al gerente: es un resultado válido.
+    const escalada = (e: Error) => { if (e.message.includes('se escaló')) return { estado: 'escalada' }; throw e; };
+    await accion.ejecutar(() => api(`/colocacion/solicitudes/${s.id_solicitud}/decision`, 'POST', { decision, observacion }).catch(escalada),
       (r: any) => (r.estado === 'aprobada' ? `Aprobada: crédito ${r.credito.numero} listo para desembolso`
-        : r.estado === 'escalada' ? 'Supera su atribución: la solicitud se escaló' : 'Solicitud rechazada'));
+        : r.estado === 'escalada' ? 'Supera su atribución: la solicitud se escaló al gerente' : 'Solicitud rechazada'));
     recargar();
   }
   async function desembolsar() {
     const destino = (cuentas.datos ?? []).find((c) => String(c.id_cuenta) === cuentaDestino) ?? cuentas.datos?.[0];
+    if (!destino) return;
     const ok = await confirmar({
       titulo: '¿Desembolsar el crédito?',
-      filas: [['Crédito', credito.numero], ['Cliente', cliente], ['Valor', pesos(credito.monto)], ['Cuenta destino', destino ? nombreCuenta(destino) : '—']],
+      filas: [['Crédito', credito.numero], ['Cliente', cliente], ['Valor', pesos(credito.monto)], ['Cuenta destino', nombreCuenta(destino)]],
       nota: 'El dinero se abona de inmediato y se genera el plan de cuotas.',
       boton: `Desembolsar ${pesos(credito.monto)}`,
     });
@@ -114,7 +117,7 @@ function Evaluacion({ solicitud, cliente, alCambiar }: { solicitud: any; cliente
   }
 
   return (
-    <div className="columna">
+    <>
       <Tarjeta titulo={cliente} detalle={`Solicitud #${s.id_solicitud} · ${etiqueta(s.linea)}`} accion={<EstadoDe valor={s.estado} />}>
         <ProgresoSolicitud estado={s.estado} />
         <dl className="lista-datos">
@@ -128,10 +131,10 @@ function Evaluacion({ solicitud, cliente, alCambiar }: { solicitud: any; cliente
         )}
         {analisis && (
           <div className="columna" style={{ gap: 8 }}>
-            <div className="cifras" style={{ marginBottom: 0 }}>
+            <Cifras>
               <Cifra titulo="Central de riesgo" valor={`${analisis.calificacion.puntaje_central} · ${analisis.calificacion.nivel}`} />
               <Cifra titulo="Cuota" valor={pesos(analisis.cuota)} detalle={`${Math.round(analisis.relacion_cuota_ingreso * 100)} % de los ingresos`} />
-            </div>
+            </Cifras>
             <p>Recomendación del motor: {analisis.recomendacion === 'aprobar'
               ? <Estado tipo="ok">Aprobar</Estado> : <Estado tipo="error">Rechazar</Estado>}</p>
             {analisis.motivos.map((m: string) => <p key={m} className="tenue">· {m}</p>)}
@@ -151,13 +154,13 @@ function Evaluacion({ solicitud, cliente, alCambiar }: { solicitud: any; cliente
             <select value={cuentaDestino} onChange={(e) => setCuentaDestino(e.target.value)} style={{ width: 'auto' }} aria-label="Cuenta destino del desembolso">
               {(cuentas.datos ?? []).map((c) => <option key={c.id_cuenta} value={c.id_cuenta}>{nombreCuenta(c)}</option>)}
             </select>
-            <button className="primario" disabled={accion.ocupado} onClick={desembolsar}>Desembolsar {credito.numero}</button>
+            <button className="primario" disabled={accion.ocupado || !cuentas.datos?.length} onClick={desembolsar}>Desembolsar {credito.numero}</button>
           </div>
         )}
         <Aviso mensaje={accion.mensaje} />
       </Tarjeta>
-      <Tarjeta titulo="Historial de evaluación">
-        <Tabla filas={detalle.datos?.evaluaciones} vacio="Aún sin evaluaciones" columnas={[
+      <Tarjeta ancho titulo="Historial de evaluación">
+        <Tabla porPagina={5} filas={detalle.datos?.evaluaciones} vacio="Aún sin evaluaciones" columnas={[
           { titulo: 'Fecha', nowrap: true, valor: (e: any) => fecha(e.fecha) },
           { titulo: 'Decisión', valor: (e: any) => etiqueta(e.decision) },
           { titulo: 'Por', valor: (e: any) => `id ${e.id_analista} (${e.nivel_atribucion})` },
@@ -165,7 +168,7 @@ function Evaluacion({ solicitud, cliente, alCambiar }: { solicitud: any; cliente
         ]} />
       </Tarjeta>
       {dialogo}
-    </div>
+    </>
   );
 }
 
@@ -177,16 +180,16 @@ function Cartera() {
   return (
     <>
       <Aviso mensaje={cartera.error} />
-      <div className="cifras">
+      <Cifras>
         {['A', 'B', 'C', 'D', 'E'].map((cal) => (
-          <Cifra key={cal} titulo={`Calificación ${cal}`} valor={pesos(r[cal]?.saldo ?? 0)} detalle={`${r[cal]?.creditos ?? 0} créditos`} />
+          <Cifra key={cal} titulo={`Calificación ${cal}`} valor={pesos(r[cal]?.saldo ?? 0)} detalle={cuantos(r[cal]?.creditos ?? 0, 'crédito', 'créditos')} />
         ))}
-      </div>
+      </Cifras>
       <Tarjeta titulo="Créditos vigentes" detalle="Días de mora según la cuota vencida más antigua; calificación con la escala de la Superfinanciera (simplificada)"
         accion={<button disabled={envio.ocupado} onClick={() => envio.ejecutar(() => api('/colocacion/cobranza/recordatorios', 'POST'),
           (x: any) => `${x.recordatorios} recordatorios de pago enviados por SMS`)}>Enviar recordatorios de cobranza</button>}>
         <Aviso mensaje={envio.mensaje} />
-        <Tabla filas={cartera.datos?.creditos} vacio="Sin créditos vigentes" columnas={[
+        <Tabla porPagina={10} filas={cartera.datos?.creditos} vacio="Sin créditos vigentes" columnas={[
           { titulo: 'Cliente', valor: (c: any) => <>{nombre(c.id_cliente)}<span className="secundario">{c.numero}</span></> },
           { titulo: 'Línea', valor: (c: any) => etiqueta(c.linea) },
           { titulo: 'Saldo', num: true, valor: (c: any) => pesos(c.saldo_capital) },

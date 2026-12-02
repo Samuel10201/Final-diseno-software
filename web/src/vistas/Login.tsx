@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Usuario } from '../api.ts';
+import { BotonTema, Marca } from '../marco.tsx';
 import { Aviso, Campo } from '../ui.tsx';
 
 // Usuarios de demostración: uno por actor del caso de uso (clave demo123).
@@ -53,18 +54,20 @@ export default function Login({ entrar }: { entrar: (s: { token: string; usuario
     }
   }
 
+  const actor = ([u, rol, que]: [string, string, string]) => (
+    <li key={u}>
+      <button disabled={ocupado} onClick={() => { setUsuario(u); setClave('demo123'); ingresar(u, 'demo123'); }}>
+        <strong>{rol}</strong>
+        <span>{que}</span>
+        <code>{u}</code>
+      </button>
+    </li>
+  );
+
   return (
     <div className="login">
       <section className="login-panel">
-        <div className="marca grande">
-          <span className="logo" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><path d="M8 13l8-5 8 5v1H8zM10 15h2v7h-2zM15 15h2v7h-2zM20 15h2v7h-2zM8 23h16v2H8z" fill="currentColor" /></svg>
-          </span>
-          <div>
-            <strong>ERP Bancario Integral Cloud</strong>
-            <small>Core Banking + ERP corporativo · arquitectura limpia</small>
-          </div>
-        </div>
+        <Marca grande detalle="Core Banking + ERP corporativo · arquitectura limpia" />
         {desafio ? (
           <form onSubmit={(e) => { e.preventDefault(); verificar(); }} className="formulario">
             <h2>Verificación en dos pasos</h2>
@@ -94,19 +97,12 @@ export default function Login({ entrar }: { entrar: (s: { token: string; usuario
         )}
       </section>
       <section className="login-demo">
-        <h2>Entrar como un actor</h2>
+        <div className="cabecera-fila"><h2>Entrar como un actor</h2><BotonTema /></div>
         <p className="tenue">Prototipo con datos de demostración. Clave de todos: <code>demo123</code></p>
-        <ul>
-          {DEMO.map(([u, rol, que]) => (
-            <li key={u}>
-              <button disabled={ocupado} onClick={() => { setUsuario(u); setClave('demo123'); ingresar(u, 'demo123'); }}>
-                <strong>{rol}</strong>
-                <span>{que}</span>
-                <code>{u}</code>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <h3>Clientes</h3>
+        <ul className="dos">{DEMO.slice(0, 2).map(actor)}</ul>
+        <h3>Personal del banco</h3>
+        <ul>{DEMO.slice(2).map(actor)}</ul>
       </section>
     </div>
   );

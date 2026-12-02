@@ -1,5 +1,5 @@
 // Capa de entidades de Captación: ProductoCaptacion, Cuenta, CDT, Movimiento, LiquidacionInteres.
-import { ErrorNegocio } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 export type TipoCuenta = 'ahorro' | 'corriente';
 export type EstadoCuenta = 'activa' | 'bloqueada' | 'cancelada';
@@ -45,8 +45,18 @@ export function condicionesCdt(monto: number, plazoDias: number, desde = new Dat
   if (!tasa) throw new ErrorNegocio(`Plazos disponibles (días): ${Object.keys(TASAS_CDT).join(', ')}`);
   const vencimiento = new Date(desde);
   vencimiento.setDate(vencimiento.getDate() + plazoDias);
-  const interes = Math.round(monto * (Math.pow(1 + tasa / 100, plazoDias / 365) - 1));
-  return { tasa_ea: tasa, fecha_vencimiento: vencimiento.toISOString().slice(0, 10), interes_estimado: interes };
+  return { tasa_ea: tasa, fecha_vencimiento: vencimiento.toISOString().slice(0, 10), interes_estimado: interesCdt(monto, tasa, plazoDias) };
+}
+
+/** Interés que paga un CDT al cumplir su plazo. */
+export function interesCdt(monto: number, tasaEa: number, plazoDias: number): number {
+  return Math.round(monto * (Math.pow(1 + tasaEa / 100, plazoDias / 365) - 1));
+}
+
+/** Liquidación al redimir: al vencimiento se paga capital e intereses; antes del vencimiento solo se devuelve el capital. */
+export function liquidacionCdt(cdt: { monto: number; tasa_ea: number; plazo_dias: number; vencido: boolean }) {
+  const interes = cdt.vencido ? interesCdt(cdt.monto, cdt.tasa_ea, cdt.plazo_dias) : 0;
+  return { capital: cdt.monto, interes, total: cdt.monto + interes };
 }
 
 /** Interés de un mes sobre el saldo, a partir de la tasa efectiva anual. */

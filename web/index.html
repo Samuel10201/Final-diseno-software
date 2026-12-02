@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Antes de pintar: modo claro salvo que el usuario haya elegido el oscuro.
+      try { if (localStorage.getItem('erp-tema') === 'oscuro') document.documentElement.dataset.tema = 'oscuro'; } catch { /* sin almacenamiento */ }
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23115e59'/%3E%3Cpath d='M8 13l8-5 8 5v1H8zM10 15h2v7h-2zM15 15h2v7h-2zM20 15h2v7h-2zM8 23h16v2H8z' fill='white'/%3E%3C/svg%3E" />
     <title>ERP Bancario Integral Cloud</title>
   </head>

@@ -3,26 +3,12 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
-import { Aviso, Estado, EstadoDe, Tabla, Tarjeta, etiqueta, fechaHora, nombreRol, pesos } from '../ui.tsx';
+import { Aviso, Estado, EstadoDe, Tabla, Tarjeta, etiqueta, fechaHora, nombreEvento, nombreRol, pesos } from '../ui.tsx';
 
-// Nombre legible de cada evento de dominio; el código técnico se conserva debajo, en pequeño.
-const ACCIONES: Record<string, string> = {
-  'sesion.iniciada': 'Inicio de sesión', 'usuario.creado': 'Usuario creado', 'usuario.bloqueado': 'Usuario bloqueado',
-  'usuario.desbloqueado': 'Usuario desbloqueado', 'cliente.registrado': 'Cliente registrado', 'cliente.vinculado': 'Vinculación KYC aprobada',
-  'cliente.kyc_rechazado': 'Vinculación KYC rechazada', 'cliente.actualizado': 'Cliente actualizado',
-  'expediente.documento_agregado': 'Documento al expediente', 'cuenta.abierta': 'Cuenta abierta', 'cdt.constituido': 'CDT constituido',
-  'transaccion.registrada': 'Transacción registrada', 'transaccion.rechazada': 'Transacción rechazada',
-  'solicitud_credito.radicada': 'Solicitud de crédito radicada', 'solicitud_credito.escalada': 'Solicitud escalada',
-  'solicitud_credito.rechazada': 'Solicitud rechazada', 'credito.aprobado': 'Crédito aprobado', 'credito.desembolsado': 'Crédito desembolsado',
-  'cuota.pagada': 'Cuota pagada', 'cobranza.recordatorio': 'Recordatorio de cobranza', 'alerta_fraude.generada': 'Alerta de fraude generada',
-  'alerta_fraude.cerrada': 'Alerta de fraude cerrada', 'conciliacion.cuadrada': 'Conciliación cuadrada',
-  'conciliacion.con_diferencias': 'Conciliación con diferencias', 'canal.actualizado': 'Canal actualizado',
-  'respaldo.creado': 'Respaldo creado', 'respaldo.restaurado': 'Respaldo restaurado',
-};
-const accion = (a: string): ReactNode => <>{ACCIONES[a] ?? a}<span className="secundario hash">{a}</span></>;
+const accion = (a: string): ReactNode => <>{nombreEvento(a)}<span className="secundario hash">{a}</span></>;
 /** IP sin el prefijo IPv6 que Node antepone a las direcciones IPv4. */
 const ip = (v: string | null) => (v ? v.replace(/^::ffff:/, '') : '—');
-const POR_PAGINA = 25;
+const POR_PAGINA = 12;
 
 export default function Auditoria({ usuario }: { usuario: Usuario }) {
   const [filtro, setFiltro] = useState('');
@@ -30,7 +16,6 @@ export default function Auditoria({ usuario }: { usuario: Usuario }) {
   const registro = useCarga<any[]>(() => api(`/seguridad-auditoria/auditoria?limite=150${aplicado ? `&recurso=${encodeURIComponent(aplicado)}` : ''}`), [aplicado]);
   const verificacion = useAccion();
   const [integridad, setIntegridad] = useState<any>(null);
-  const [visibles, setVisibles] = useState(POR_PAGINA);
 
   return (
     <div className="columna">
@@ -45,12 +30,12 @@ export default function Auditoria({ usuario }: { usuario: Usuario }) {
               Verificar integridad</button>
           </div>}>
         <Aviso mensaje={verificacion.mensaje ?? registro.error} />
-        <form className="acciones" onSubmit={(e) => { e.preventDefault(); setAplicado(filtro.trim()); setVisibles(POR_PAGINA); }}>
+        <form className="acciones" onSubmit={(e) => { e.preventDefault(); setAplicado(filtro.trim()); }}>
           <input placeholder="Recurso, p. ej. transaccion:10 o cliente:1" value={filtro} onChange={(e) => setFiltro(e.target.value)} style={{ maxWidth: 320 }} />
           <button>Filtrar</button>
           {aplicado && <button type="button" className="enlace" onClick={() => { setFiltro(''); setAplicado(''); }}>Quitar filtro</button>}
         </form>
-        <Tabla filas={registro.datos?.slice(0, visibles)} columnas={[
+        <Tabla key={aplicado} porPagina={POR_PAGINA} filas={registro.datos} columnas={[
           { titulo: 'Evento', valor: (r: any) => <>#{r.id_evento}<span className="secundario nowrap">{fechaHora(r.fecha)}</span></> },
           { titulo: 'Acción', valor: (r: any) => accion(r.accion) },
           { titulo: 'Usuario', valor: (r: any) => <>{r.usuario}<span className="secundario">{nombreRol(r.rol)} · id {r.id_usuario}</span></> },
@@ -59,11 +44,6 @@ export default function Auditoria({ usuario }: { usuario: Usuario }) {
           { titulo: 'IP', valor: (r: any) => <span className="nowrap">{ip(r.ip)}</span> },
           { titulo: 'Hash', valor: (r: any) => <span className="hash" title={r.hash}>{r.hash.slice(0, 12)}…</span> },
         ]} />
-        {(registro.datos?.length ?? 0) > visibles && (
-          <button className="mas" onClick={() => setVisibles(visibles + POR_PAGINA)}>
-            Mostrar {Math.min(POR_PAGINA, registro.datos!.length - visibles)} más · {visibles} de {registro.datos!.length}
-          </button>
-        )}
       </Tarjeta>
     </div>
   );
@@ -98,7 +78,7 @@ function Trazabilidad() {
             <dt>Asiento</dt><dd>{t.asientos.length ? t.asientos.map((s: any) => s.lineas.map((l: any) =>
               `${l.codigo_puc} ${l.debito ? 'D ' + pesos(l.debito) : 'C ' + pesos(l.credito)}`).join(' · ')).join(' | ') : '—'}</dd>
             <dt>Alertas</dt><dd>{t.alertas.length ? t.alertas.map((x: any) => etiqueta(x.regla)).join(', ') : 'Ninguna'}</dd>
-            <dt>Auditoría</dt><dd>{t.auditoria.map((r: any) => `${ACCIONES[r.accion] ?? r.accion} (${r.usuario}, IP ${ip(r.ip)})`).join(' · ') || '—'}</dd>
+            <dt>Auditoría</dt><dd>{t.auditoria.map((r: any) => `${nombreEvento(r.accion)} (${r.usuario}, IP ${ip(r.ip)})`).join(' · ') || '—'}</dd>
           </dl>
         </>
       )}

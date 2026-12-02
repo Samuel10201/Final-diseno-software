@@ -1,16 +1,18 @@
 // Componentes de interfaz compartidos por las vistas.
-import { useEffect, useRef, useState } from 'react';
+import { Children, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 const moneda = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 export const pesos = (v: number | null | undefined) => (v === null || v === undefined ? '—' : moneda.format(v));
+/** Número con coma decimal: 10.2 → 10,2. */
+export const decimal = (v: number) => v.toLocaleString('es-CO');
 export const fecha = (v: string | null | undefined) =>
   v ? new Date(v).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 export const fechaHora = (v: string | null | undefined) =>
   v ? new Date(v).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 const NOMBRES: Record<string, string> = {
   deposito: 'Depósito', retiro: 'Retiro', transferencia: 'Transferencia', pago_recaudo: 'Pago de recaudo',
-  desembolso: 'Desembolso', pago_cuota: 'Pago de cuota', constitucion_cdt: 'Constitución de CDT',
+  desembolso: 'Desembolso', pago_cuota: 'Pago de cuota', constitucion_cdt: 'Constitución de CDT', redencion_cdt: 'Redención de CDT',
   abono_intereses: 'Abono de intereses', reverso: 'Reverso', libre_inversion: 'Libre inversión',
   monto_alto_digital: 'Monto alto en canal digital', efectivo_alto: 'Efectivo por encima del umbral',
   rafaga_debitos: 'Ráfaga de débitos', diferencia_conciliacion: 'Diferencia en conciliación',
@@ -36,27 +38,58 @@ export function Tarjeta(p: { titulo?: string; detalle?: string; accion?: ReactNo
   );
 }
 
-export type Columna<F> = { titulo: string; valor: (f: F) => ReactNode; num?: boolean; nowrap?: boolean };
+export type Columna<F> = { titulo: string; valor: (f: F) => ReactNode; num?: boolean; nowrap?: boolean; soloAncho?: boolean };
 
-export function Tabla<F>(p: { columnas: Columna<F>[]; filas: F[] | null | undefined; vacio?: string; seleccion?: (f: F) => void; activa?: (f: F) => boolean }) {
+/** Parte una lista en páginas. Devuelve las filas visibles y los controles, que solo aparecen si hay más de una página. */
+export function usePaginas<F>(filas: F[] | null | undefined, porPagina = Infinity): { visibles: F[]; paginador: ReactNode } {
+  const [pagina, setPagina] = useState(0);
+  const total = filas?.length ?? 0;
+  if (total <= porPagina) return { visibles: filas ?? [], paginador: null };
+  const ultima = Math.ceil(total / porPagina) - 1;
+  const actual = Math.min(pagina, ultima); // la lista pudo acortarse al filtrar o recargar
+  const desde = actual * porPagina;
+  const hasta = Math.min(desde + porPagina, total);
+  return {
+    visibles: filas!.slice(desde, hasta),
+    paginador: (
+      <div className="paginador">
+        <span className="tenue">{desde + 1}–{hasta} de {total}</span>
+        <button type="button" disabled={actual === 0} onClick={() => setPagina(actual - 1)}>Anterior</button>
+        <button type="button" disabled={actual === ultima} onClick={() => setPagina(actual + 1)}>Siguiente</button>
+      </div>
+    ),
+  };
+}
+
+/**
+ * Tabla de datos. En pantallas angostas cada fila se muestra como una ficha con el título de cada columna;
+ * con `porPagina` la tabla se pagina, para que una lista larga no estire la fila en la que está;
+ * con `lista` conserva las filas y columnas (se desplaza de lado si no cabe) y oculta las marcadas como soloAncho.
+ */
+export function Tabla<F>(p: { columnas: Columna<F>[]; filas: F[] | null | undefined; vacio?: string; lista?: boolean; porPagina?: number; seleccion?: (f: F) => void; activa?: (f: F) => boolean }) {
+  const clase = (c: Columna<F>) => [c.num && 'num', c.nowrap && 'nowrap', c.soloAncho && 'solo-ancho'].filter(Boolean).join(' ');
+  const { visibles, paginador } = usePaginas(p.filas, p.porPagina);
   if (!p.filas) return <p className="tenue">Cargando…</p>;
   if (p.filas.length === 0) return <p className="tenue">{p.vacio ?? 'Sin registros'}</p>;
   return (
+    <>
     <div className="tabla-marco">
-      <table>
+      <table className={p.lista ? 'lista' : 'fichas'}>
         <thead>
-          <tr>{p.columnas.map((c) => <th key={c.titulo} className={c.num ? 'num' : ''}>{c.titulo}</th>)}</tr>
+          <tr>{p.columnas.map((c) => <th key={c.titulo} className={clase(c)}>{c.titulo}</th>)}</tr>
         </thead>
         <tbody>
-          {p.filas.map((f, i) => (
+          {visibles.map((f, i) => (
             <tr key={i} onClick={p.seleccion ? () => p.seleccion!(f) : undefined}
               className={(p.seleccion ? 'clic ' : '') + (p.activa?.(f) ? 'activa' : '')}>
-              {p.columnas.map((c) => <td key={c.titulo} className={(c.num ? 'num ' : '') + (c.nowrap ? 'nowrap' : '')}>{c.valor(f)}</td>)}
+              {p.columnas.map((c) => <td key={c.titulo} data-titulo={c.titulo} className={clase(c)}>{c.valor(f)}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+    {paginador}
+    </>
   );
 }
 
@@ -84,12 +117,12 @@ export function Aviso({ mensaje }: { mensaje: { tipo: 'ok' | 'error'; texto: str
   return <div className={`aviso aviso-${m.tipo}`} role={m.tipo === 'error' ? 'alert' : 'status'}>{m.texto}</div>;
 }
 
-export function Campo(p: { etiqueta: string; children: ReactNode; ayuda?: string }) {
+export function Campo(p: { etiqueta: string; children: ReactNode; ayuda?: string; error?: boolean }) {
   return (
     <label className="campo">
       <span>{p.etiqueta}</span>
       {p.children}
-      {p.ayuda && <small className="tenue">{p.ayuda}</small>}
+      {p.ayuda && <small className={p.error ? 'campo-error' : 'tenue'} role={p.error ? 'alert' : undefined}>{p.ayuda}</small>}
     </label>
   );
 }
@@ -102,6 +135,11 @@ export function Cifra(p: { titulo: string; valor: ReactNode; detalle?: ReactNode
       {p.detalle && <small className="tenue">{p.detalle}</small>}
     </div>
   );
+}
+
+/** Fila de cifras del mismo tamaño: el número de columnas sale de cuántas hay, para que no quede una suelta. */
+export function Cifras({ children }: { children: ReactNode }) {
+  return <div className={`cifras cifras-${Children.toArray(children).length}`}>{children}</div>;
 }
 
 export function Pestanas<T extends string>(p: { opciones: [T, string][]; activa: T; cambiar: (t: T) => void }) {
@@ -133,6 +171,9 @@ export function Barras(p: { filas: { nombre: string; valor: number }[]; formato?
     </ul>
   );
 }
+
+/** Cantidad con su sustantivo en singular o plural: 1 cuenta, 2 cuentas. */
+export const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Valor escrito en un campo numérico, leído en pesos para que se vea si sobra o falta un cero. */
 export const enPesos = (v: string) => (v && Number(v) > 0 ? `Son ${pesos(Number(v))}` : undefined);
@@ -218,6 +259,15 @@ const TRAZOS: Record<string, string> = {
   pagar: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',
   cdt: 'M12 3v18M17 7.5C17 5.6 14.8 5 12 5S7 5.8 7 8s2.2 3 5 3.5 5 1.3 5 3.5-2.2 3-5 3-5-.8-5-2.5',
   solicitar: 'M12 5v14M5 12h14',
+  inicio: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  avisos: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  web: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  app: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18.5h2',
+  empresarial: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
+  sol: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+  luna: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  salir: 'M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9',
 };
 
 /** Icono de trazo (24 × 24) que acompaña siempre a un texto: nunca reemplaza la etiqueta. */
@@ -245,3 +295,23 @@ const NOMBRE_ROL: Record<string, string> = {
 
 /** Nombre del cargo para mostrar (oficial_riesgos → Oficial de riesgos). */
 export const nombreRol = (rol: string) => NOMBRE_ROL[rol] ?? etiqueta(rol);
+
+const EVENTOS: Record<string, string> = {
+  'sesion.iniciada': 'Inicio de sesión', 'usuario.creado': 'Usuario creado', 'usuario.bloqueado': 'Usuario bloqueado',
+  'usuario.desbloqueado': 'Usuario desbloqueado', 'cliente.registrado': 'Cliente registrado', 'cliente.vinculado': 'Vinculación KYC aprobada',
+  'cliente.kyc_rechazado': 'Vinculación KYC rechazada', 'cliente.actualizado': 'Cliente actualizado',
+  'expediente.documento_agregado': 'Documento al expediente', 'cuenta.abierta': 'Cuenta abierta', 'cdt.constituido': 'CDT constituido', 'cdt.redimido': 'CDT redimido',
+  'transaccion.registrada': 'Transacción registrada', 'transaccion.rechazada': 'Transacción rechazada',
+  'solicitud_credito.radicada': 'Solicitud de crédito radicada', 'solicitud_credito.escalada': 'Solicitud escalada',
+  'solicitud_credito.rechazada': 'Solicitud rechazada', 'credito.aprobado': 'Crédito aprobado', 'credito.desembolsado': 'Crédito desembolsado',
+  'cuota.pagada': 'Cuota pagada', 'cobranza.recordatorio': 'Recordatorio de cobranza', 'alerta_fraude.generada': 'Alerta de fraude generada',
+  'alerta_fraude.cerrada': 'Alerta de fraude cerrada', 'conciliacion.cuadrada': 'Conciliación cuadrada',
+  'conciliacion.con_diferencias': 'Conciliación con diferencias', 'canal.actualizado': 'Canal actualizado',
+  'respaldo.creado': 'Respaldo creado', 'respaldo.restaurado': 'Respaldo restaurado',
+};
+
+/** Nombre legible de un evento de dominio (transaccion.registrada → Transacción registrada). */
+export const nombreEvento = (tipo: string) => EVENTOS[tipo] ?? tipo;
+
+/** Los eventos de acceso y de plataforma no describen el negocio del banco: se muestran aparte. */
+export const esEventoDeNegocio = (tipo: string) => !['sesion', 'usuario', 'respaldo', 'canal'].includes(tipo.split('.')[0]);

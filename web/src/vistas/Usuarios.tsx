@@ -30,7 +30,7 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
     <div className="rejilla">
       <Tarjeta ancho titulo="Usuarios" detalle="Control de acceso por rol (RBAC). Cinco claves erradas bloquean al usuario.">
         <Aviso mensaje={a.mensaje ?? lista.error} />
-        <Tabla filas={lista.datos} columnas={[
+        <Tabla porPagina={8} filas={lista.datos} columnas={[
           { titulo: 'Id', num: true, valor: (u: any) => u.id_usuario },
           { titulo: 'Usuario', valor: (u: any) => <><strong>{u.usuario}</strong><br /><span className="tenue">{u.nombre}</span></> },
           { titulo: 'Rol', valor: (u: any) => nombreRol(u.rol) },
@@ -44,22 +44,19 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
         ]} />
       </Tarjeta>
       {puedeEditar && (
-        <Tarjeta titulo="Crear usuario">
-          <form className="formulario" onSubmit={async (e) => {
+        <Tarjeta ancho titulo="Crear usuario" detalle="El usuario entra con esta clave y el segundo factor">
+          <form className="formulario-fila" onSubmit={async (e) => {
             e.preventDefault();
             const r = await crear.ejecutar(() => api('/seguridad-auditoria/usuarios', 'POST', {
               ...f, monto_atribucion: Number(f.monto_atribucion || 0), id_cliente: f.id_cliente ? Number(f.id_cliente) : null,
             }), (u: any) => `Usuario ${u.usuario} (id ${u.id_usuario}) creado`);
             if (r) { setF(vacio); lista.recargar(); }
           }}>
-            <div className="fila-campos">
               <Campo etiqueta="Usuario"><input value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value })} placeholder="nombre.apellido" required /></Campo>
               <Campo etiqueta="Rol">
                 <select value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value })}>{ROLES.map((r) => <option key={r} value={r}>{nombreRol(r)}</option>)}</select>
               </Campo>
-            </div>
             <Campo etiqueta="Nombre"><input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} required /></Campo>
-            <div className="fila-campos">
               <Campo etiqueta="Clave inicial"><input type="password" value={f.clave} onChange={(e) => setF({ ...f, clave: e.target.value })} required minLength={6} /></Campo>
               {['analista', 'gerente'].includes(f.rol) && (
                 <Campo etiqueta="Monto de atribución"><input type="number" value={f.monto_atribucion} onChange={(e) => setF({ ...f, monto_atribucion: e.target.value })} /></Campo>
@@ -67,9 +64,8 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
               {f.rol === 'cliente' && (
                 <Campo etiqueta="Id del cliente"><input type="number" value={f.id_cliente} onChange={(e) => setF({ ...f, id_cliente: e.target.value })} required /></Campo>
               )}
-            </div>
-            <Aviso mensaje={crear.mensaje} />
             <button className="primario" disabled={crear.ocupado}>Crear</button>
+            <Aviso mensaje={crear.mensaje} />
           </form>
         </Tarjeta>
       )}

@@ -1,10 +1,10 @@
 // Capa de entidades de Operaciones: Transaccion, PagoRecaudo, ConvenioRecaudo, Conciliacion.
-import type { Actor, Rol } from '../compartido/http.ts';
-import { ErrorNegocio } from '../compartido/http.ts';
+import type { Actor, Rol } from '../compartido/nucleo.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 export type TipoTransaccion =
   | 'deposito' | 'retiro' | 'transferencia' | 'pago_recaudo'
-  | 'desembolso' | 'pago_cuota' | 'constitucion_cdt' | 'abono_intereses';
+  | 'desembolso' | 'pago_cuota' | 'constitucion_cdt' | 'redencion_cdt' | 'abono_intereses';
 
 type Regla = { origen: boolean; destino: boolean; roles: Rol[]; interna: boolean; nombre: string };
 
@@ -17,6 +17,7 @@ export const REGLAS: Record<TipoTransaccion, Regla> = {
   desembolso: { origen: false, destino: true, roles: [], interna: true, nombre: 'Desembolso de crédito' },
   pago_cuota: { origen: true, destino: false, roles: [], interna: true, nombre: 'Pago de cuota' },
   constitucion_cdt: { origen: true, destino: false, roles: [], interna: true, nombre: 'Constitución de CDT' },
+  redencion_cdt: { origen: false, destino: true, roles: [], interna: true, nombre: 'Redención de CDT' },
   abono_intereses: { origen: false, destino: true, roles: [], interna: true, nombre: 'Abono de intereses' },
 };
 

@@ -1,7 +1,7 @@
 // Tablero de BI: indicadores de todos los dominios a partir de las estadísticas de cada microservicio.
 import { useState } from 'react';
 import { api, useCarga } from '../api.ts';
-import { Aviso, Barras, Cifra, Estado, Pestanas, Tabla, Tarjeta, etiqueta, fecha, pesos } from '../ui.tsx';
+import { Aviso, Barras, Cifra, Cifras, Estado, Pestanas, Tabla, Tarjeta, cuantos, esEventoDeNegocio, etiqueta, fecha, nombreEvento, pesos } from '../ui.tsx';
 
 const millones = (v: number) => `$${(v / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
 
@@ -35,7 +35,7 @@ function Indicadores() {
   return (
     <div className="columna">
       {errores.map(([n, v]: [string, any]) => <Aviso key={n} mensaje={`${n}: ${v.error}`} />)}
-      <div className="cifras" style={{ marginBottom: 0 }}>
+      <Cifras>
         <Cifra titulo="Clientes" valor={clientes.toLocaleString('es-CO')} detalle={(d.clientes?.por_tipo ?? []).map((c: any) => `${c.cantidad} ${c.tipo === 'persona' ? 'personas' : 'empresas'}`).join(' · ')} />
         <Cifra titulo="Captaciones" valor={millones(captado)} detalle={`Cuentas ${millones(saldoCuentas)} · CDT ${millones(cap.cdt?.monto ?? 0)}`} />
         <Cifra titulo="Cartera vigente" valor={millones(cartera)} detalle={`En mora > 30 días: ${millones(col.en_mora?.saldo ?? 0)}`} />
@@ -43,7 +43,7 @@ function Indicadores() {
         <Cifra titulo="Alertas de fraude abiertas" valor={d.riesgos?.abiertas ?? 0} detalle={`${d.riesgos?.total ?? 0} en total`} />
         <Cifra titulo="Encaje" valor={fin.cumple_encaje ? <Estado tipo="ok">Cumple</Estado> : <Estado tipo="error">Déficit</Estado>}
           detalle={`Liquidez ${millones(fin.liquidez ?? 0)} / requerido ${millones(fin.encaje_requerido ?? 0)}`} />
-      </div>
+      </Cifras>
       <div className="rejilla">
         <Tarjeta titulo="Saldo captado por ciudad">
           <Barras filas={(cap.por_ciudad ?? []).map((c: any) => ({ nombre: c.ciudad, valor: c.saldo }))} formato={pesos} />
@@ -68,29 +68,50 @@ function Datos() {
   const dw = useCarga<any>(() => api('/ingenieria-datos/warehouse'));
   const [objeto, setObjeto] = useState<{ clave: string; contenido: unknown } | null>(null);
   const l = lago.datos;
+  const tipos: { tipo: string; objetos: number }[] = l?.por_tipo ?? [];
+  const negocio = tipos.filter((t) => esEventoDeNegocio(t.tipo));
+  const plataforma = tipos.filter((t) => !esEventoDeNegocio(t.tipo));
+  const barras = (lista: typeof tipos) => lista.map((t) => ({ nombre: nombreEvento(t.tipo), valor: t.objetos }));
+  const suma = (lista: typeof tipos) => cuantos(lista.reduce((s, t) => s + t.objetos, 0), 'evento', 'eventos');
   return (
     <div className="columna">
       <Aviso mensaje={lago.error ?? dw.error} />
-      <div className="cifras" style={{ marginBottom: 0 }}>
+      <Cifras>
         <Cifra titulo="Objetos en el Data Lake" valor={l?.objetos ?? '—'} detalle={l ? `${Math.round(l.bytes / 1024)} KB en ${l.bucket}` : ''} />
         <Cifra titulo="Particiones por fecha" valor={l?.particiones_fecha.length ?? '—'} />
         <Cifra titulo="Hechos de transacción (DW)" valor={dw.datos?.resumen.hechos_transaccion ?? '—'} />
         <Cifra titulo="Hechos de crédito (DW)" valor={dw.datos?.resumen.hechos_credito ?? '—'} />
-      </div>
-      <div className="rejilla">
-        <Tarjeta titulo="Zona cruda: eventos por tipo" detalle="Cada evento del bus se guarda tal cual en crudo/eventos/fecha=…/tipo=…/">
-          <Barras filas={(l?.por_tipo ?? []).map((t: any) => ({ nombre: t.tipo, valor: t.objetos }))} />
+      </Cifras>
+      <div className="rejilla rejilla-lago">
+        <Tarjeta titulo="Zona cruda: eventos del negocio" detalle="Cada evento del bus se guarda tal cual en crudo/eventos/fecha=…/tipo=…/"
+          accion={l && <span className="tenue nowrap">{suma(negocio)}</span>}>
+          {l ? <Barras filas={barras(negocio)} /> : <p className="tenue">Cargando…</p>}
+          {plataforma.length > 0 && (
+            <details className="plegable">
+              <summary>Seguridad y plataforma <span className="tenue">· {suma(plataforma)}</span></summary>
+              <Barras filas={barras(plataforma)} />
+            </details>
+          )}
         </Tarjeta>
         <Tarjeta titulo="Objetos más recientes" detalle="Seleccione uno para ver su contenido">
           <Tabla filas={l?.recientes} seleccion={async (o: any) => setObjeto({ clave: o.clave, contenido: await api(`/ingenieria-datos/data-lake/objeto?clave=${encodeURIComponent(o.clave)}`) })}
             activa={(o: any) => o.clave === objeto?.clave} columnas={[
-              { titulo: 'Objeto', valor: (o: any) => <span className="hash" title={o.clave}>{o.clave.split('/').slice(-2).join('/').replace('tipo=', '')}</span> },
+              { titulo: 'Objeto', valor: (o: any) => {
+                const [carpeta, archivo] = o.clave.split('/').slice(-2);
+                const tipo = carpeta.replace('tipo=', '');
+                return <>{nombreEvento(tipo)}<span className="secundario hash" title={o.clave}>{tipo}/{archivo}</span></>;
+              } },
               { titulo: 'Bytes', num: true, valor: (o: any) => o.bytes },
             ]} />
-          {objeto && <><p className="hash">{objeto.clave}</p><pre className="detalle" style={{ maxWidth: 'none' }}>{JSON.stringify(objeto.contenido, null, 2)}</pre></>}
         </Tarjeta>
+        {objeto && (
+          <Tarjeta ancho titulo="Contenido del objeto" accion={<button className="enlace" onClick={() => setObjeto(null)}>Cerrar</button>}>
+            <p className="hash">{objeto.clave}</p>
+            <pre className="detalle" style={{ maxWidth: 'none' }}>{JSON.stringify(objeto.contenido, null, 2)}</pre>
+          </Tarjeta>
+        )}
         <Tarjeta ancho titulo="Data Warehouse: transacciones por día y tipo" detalle="hecho_transaccion ⋈ dim_fecha, cargado por ETL incremental desde el bus">
-          <Tabla filas={dw.datos?.transacciones_por_dia} vacio="Sin hechos cargados" columnas={[
+          <Tabla porPagina={8} filas={dw.datos?.transacciones_por_dia} vacio="Sin hechos cargados" columnas={[
             { titulo: 'Fecha', nowrap: true, valor: (f: any) => fecha(f.fecha) },
             { titulo: 'Tipo', valor: (f: any) => etiqueta(f.tipo) },
             { titulo: 'Cantidad', num: true, valor: (f: any) => f.cantidad },
@@ -120,7 +141,7 @@ function Modelo() {
     <div className="columna">
       <Aviso mensaje={m.error} />
       <Tarjeta titulo="Probabilidad de impago por crédito" detalle="Variables: mora y cuotas vencidas (Colocación), cuota frente a ingresos (solicitud) y calificación de la central (Riesgos)">
-        <Tabla filas={m.datos?.creditos} vacio="No hay créditos vigentes" columnas={[
+        <Tabla porPagina={10} filas={m.datos?.creditos} vacio="No hay créditos vigentes" columnas={[
           { titulo: 'Crédito', valor: (c: any) => c.numero },
           { titulo: 'Cliente', valor: (c: any) => `#${c.id_cliente}` },
           { titulo: 'Línea', valor: (c: any) => etiqueta(c.linea) },

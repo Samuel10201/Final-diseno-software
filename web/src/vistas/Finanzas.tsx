@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
-import { Aviso, Campo, Cifra, Estado, EstadoDe, Pestanas, Tabla, Tarjeta, fecha, fechaHora, pesos, useConfirmar } from '../ui.tsx';
+import { Aviso, Campo, Cifra, Cifras, Estado, EstadoDe, Pestanas, Tabla, Tarjeta, fecha, fechaHora, pesos, useConfirmar } from '../ui.tsx';
 
 type P = 'tesoreria' | 'balance' | 'diario' | 'presupuesto' | 'conciliacion' | 'intereses' | 'regulatorios';
 
@@ -35,18 +35,18 @@ function Tesoreria({ director }: { director: boolean }) {
     <>
       <Aviso mensaje={t.error} />
       {x && (
-        <div className="cifras">
+        <Cifras>
           <Cifra titulo="Liquidez (caja)" valor={pesos(x.liquidez)} />
           <Cifra titulo="Encaje requerido" valor={pesos(x.encaje_requerido)} detalle="8 % depósitos a la vista + 3,5 % CDT" />
           <Cifra titulo="Posición" valor={x.cumple_encaje ? <Estado tipo="ok">Cumple</Estado> : <Estado tipo="error">Déficit</Estado>} detalle={`Excedente ${pesos(x.excedente)}`} />
           <Cifra titulo="Cartera de créditos" valor={pesos(x.cartera)} />
-        </div>
+        </Cifras>
       )}
       <Tarjeta titulo="Cierres de tesorería" accion={director && (
         <button className="primario" disabled={a.ocupado} onClick={async () => { if (await a.ejecutar(() => api('/gestion-financiera/tesoreria/cierres', 'POST'), () => 'Posición registrada')) t.recargar(); }}>
           Registrar cierre del día</button>)}>
         <Aviso mensaje={a.mensaje} />
-        <Tabla filas={t.datos?.cierres} vacio="Sin cierres registrados" columnas={[
+        <Tabla porPagina={8} filas={t.datos?.cierres} vacio="Sin cierres registrados" columnas={[
           { titulo: 'Fecha', nowrap: true, valor: (c: any) => fechaHora(c.fecha) },
           { titulo: 'Liquidez', num: true, valor: (c: any) => pesos(c.liquidez) },
           { titulo: 'Encaje', num: true, valor: (c: any) => pesos(c.encaje) },
@@ -79,7 +79,7 @@ function Diario() {
   return (
     <Tarjeta titulo="Libro diario" detalle="Últimos 60 asientos" accion={<button onClick={d.recargar}>Actualizar</button>}>
       <Aviso mensaje={d.error} />
-      <Tabla filas={d.datos} columnas={[
+      <Tabla lista porPagina={10} filas={d.datos} columnas={[
         { titulo: '#', valor: (a: any) => a.id_asiento },
         { titulo: 'Fecha', nowrap: true, valor: (a: any) => fecha(a.fecha) },
         { titulo: 'Descripción', valor: (a: any) => a.descripcion },
@@ -154,7 +154,7 @@ function Conciliacion() {
           <>
             <p>{resultado.revisadas} transacciones revisadas · {resultado.diferencias === 0
               ? <Estado tipo="ok">Sin diferencias</Estado> : <Estado tipo="alerta">{resultado.diferencias} sin asiento</Estado>}</p>
-            <Tabla filas={resultado.detalles} columnas={[
+            <Tabla porPagina={6} filas={resultado.detalles} columnas={[
               { titulo: 'Transacción', valor: (d: any) => `#${d.id_transaccion}` },
               { titulo: 'Resultado', valor: (d: any) => <EstadoDe valor={d.resultado} /> },
             ]} />
@@ -162,7 +162,7 @@ function Conciliacion() {
         )}
       </Tarjeta>
       <Tarjeta titulo="Conciliaciones anteriores">
-        <Tabla filas={lista.datos} vacio="Sin conciliaciones" columnas={[
+        <Tabla porPagina={6} filas={lista.datos} vacio="Sin conciliaciones" columnas={[
           { titulo: '#', valor: (c: any) => c.id_conciliacion },
           { titulo: 'Corte', valor: (c: any) => fecha(c.fecha_corte) },
           { titulo: 'Diferencias', num: true, valor: (c: any) => c.diferencias },
@@ -249,7 +249,7 @@ function Regulatorios() {
         accion={<button onClick={() => descargar('operaciones-sospechosas', [['fecha', 'id_cliente', 'id_transaccion', 'regla', 'canal', 'valor', 'estado'],
           ...sospechosas.map((a) => [a.fecha, a.id_cliente, a.id_transaccion, a.regla, a.canal, a.valor, a.estado])])}>Descargar CSV</button>}>
         <Aviso mensaje={alertas.error} />
-        <Tabla filas={alertas.datos} vacio="Sin operaciones sospechosas" columnas={[
+        <Tabla porPagina={8} filas={alertas.datos} vacio="Sin operaciones sospechosas" columnas={[
           { titulo: 'Fecha', nowrap: true, valor: (a: any) => fechaHora(a.fecha) },
           { titulo: 'Cliente', valor: (a: any) => `#${a.id_cliente}` },
           { titulo: 'Transacción', valor: (a: any) => `#${a.id_transaccion}` },

@@ -1,10 +1,10 @@
 // Casos de uso de Captación (Core Banking):
 // UC-002 Abrir cuenta de ahorro · UC-003 Abrir cuenta corriente · UC-004 Constituir y administrar CDT ·
 // UC-005 Consultar saldos y movimientos · intereses y saldos.
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirInterno, exigirRol, exigirTitular } from '../compartido/http.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirInterno, exigirRol, exigirTitular } from '../compartido/nucleo.ts';
 import type { Cuenta, TipoCuenta, TipoMovimiento } from './dominio.ts';
-import { condicionesCdt, interesMensual, nuevoSaldo, numeroCuenta, validarPeriodo } from './dominio.ts';
+import { condicionesCdt, interesMensual, liquidacionCdt, nuevoSaldo, numeroCuenta, validarPeriodo } from './dominio.ts';
 
 export type Producto = { id_producto: number; tipo: string; nombre: string; tasa_ea: number };
 export type Movimiento = {
@@ -15,6 +15,7 @@ export type Cdt = {
   id_cdt: number; id_producto: number; id_cliente: number; id_cuenta_origen: number; monto: number; plazo_dias: number;
   tasa_ea: number; fecha_vencimiento: string; estado: string; id_transaccion: number | null;
 };
+export type CdtVigente = Cdt & { vencido: boolean };
 
 // ---- puertos de salida
 export interface RepositorioCaptacion {
@@ -32,7 +33,10 @@ export interface RepositorioCaptacion {
   crearCdt(c: Omit<Cdt, 'id_cdt' | 'estado' | 'id_transaccion'>): Promise<Cdt>;
   activarCdt(id: number, idTransaccion: number): Promise<Cdt>;
   anularCdt(id: number): Promise<void>;
-  cdts(idCliente: number | null): Promise<Cdt[]>;
+  cdts(idCliente: number | null): Promise<CdtVigente[]>;
+  cdt(id: number): Promise<CdtVigente | null>;
+  /** Cambia el estado solo si sigue en el esperado; devuelve false si otra petición se adelantó. */
+  cambiarEstadoCdt(id: number, de: string, a: string): Promise<boolean>;
   cuentasALiquidar(periodo: string): Promise<(Cuenta & { tasa_ea: number })[]>;
   registrarLiquidacion(idCuenta: number, periodo: string, valor: number, idTransaccion: number): Promise<void>;
   estadisticas(): Promise<unknown>;
@@ -155,9 +159,32 @@ export function crearCasosCaptacion(dep: {
     },
 
     async cdts(actor: Actor, idCliente: number | null) {
-      if (actor.rol === 'cliente') return repo.cdts(actor.id_cliente);
-      exigirRol(actor, 'asesor', 'gerente', 'auditor', 'director_fin');
-      return repo.cdts(idCliente);
+      if (actor.rol !== 'cliente') exigirRol(actor, 'asesor', 'gerente', 'auditor', 'director_fin');
+      const lista = await repo.cdts(actor.rol === 'cliente' ? actor.id_cliente : idCliente);
+      return lista.map((c) => ({ ...c, liquidacion: liquidacionCdt(c) }));
+    },
+
+    /** UC-004: redime un CDT y abona el dinero en la cuenta de la que salió. */
+    async redimirCdt(actor: Actor, id: number) {
+      exigirRol(actor, 'cliente', 'asesor', 'gerente');
+      const cdt = await repo.cdt(id);
+      if (!cdt) throw new ErrorNegocio(`No existe el CDT ${id}`, 404);
+      exigirTitular(actor, cdt.id_cliente);
+      // El estado intermedio evita pagar dos veces si llegan dos peticiones a la vez.
+      if (!(await repo.cambiarEstadoCdt(id, 'activo', 'redimiendo'))) throw new ErrorNegocio(`El CDT está ${cdt.estado}`, 409);
+      const l = liquidacionCdt(cdt);
+      try {
+        const r = await operaciones.registrar(actor, {
+          tipo: 'redencion_cdt', valor: l.total, id_cuenta_destino: cdt.id_cuenta_origen,
+          detalle: { id_cdt: id, capital: l.capital, interes: l.interes },
+        });
+        await repo.cambiarEstadoCdt(id, 'redimiendo', 'redimido');
+        await publicar('cdt.redimido', { id_cdt: id, id_cliente: cdt.id_cliente, ...l, anticipada: !cdt.vencido, id_transaccion: r.transaccion.id_transaccion }, actor);
+        return { ...cdt, estado: 'redimido', liquidacion: l, id_transaccion_redencion: r.transaccion.id_transaccion };
+      } catch (error) {
+        await repo.cambiarEstadoCdt(id, 'redimiendo', 'activo');
+        throw error;
+      }
     },
 
     /** Abona el interés del periodo a las cuentas de ahorro (una sola vez por cuenta y periodo). */

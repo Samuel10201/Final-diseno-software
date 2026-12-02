@@ -1,5 +1,5 @@
 // Capa de entidades de Clientes (CRM): Cliente, VinculacionKYC, ExpedienteDigital, DocumentoExpediente.
-import { ErrorNegocio } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 export const CIUDADES = ['Barranquilla', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'];
 
@@ -84,6 +84,7 @@ const AVISOS_TRANSACCION: Record<string, { lado: 'origen' | 'destino'; canal: Ca
   desembolso: [{ lado: 'destino', canal: 'sms', asunto: 'Crédito desembolsado', texto: (v) => `Desembolsamos ${v} de su crédito en su cuenta.` }],
   pago_cuota: [{ lado: 'origen', canal: 'correo', asunto: 'Cuota pagada', texto: (v, d) => `Pagó ${v} de la cuota ${d.detalle?.numero_cuota ?? ''} de su crédito.` }],
   constitucion_cdt: [{ lado: 'origen', canal: 'correo', asunto: 'CDT constituido', texto: (v) => `Constituyó un CDT por ${v}.` }],
+  redencion_cdt: [{ lado: 'destino', canal: 'correo', asunto: 'CDT redimido', texto: (v) => `Abonamos ${v} de su CDT en su cuenta.` }],
   abono_intereses: [{ lado: 'destino', canal: 'correo', asunto: 'Intereses abonados', texto: (v, d) => `Abonamos ${v} de intereses del periodo ${d.detalle?.periodo ?? ''}.` }],
 };
 

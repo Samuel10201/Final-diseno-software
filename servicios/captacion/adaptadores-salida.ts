@@ -1,7 +1,8 @@
 // Adaptadores de salida de Captación: repositorio PostgreSQL (esquema "captacion"),
 // caché de saldos (ElastiCache Redis en el diseño) y clientes REST hacia Clientes y Operaciones.
 import type { Bd } from '../compartido/bd.ts';
-import { ErrorNegocio, llamar } from '../compartido/http.ts';
+import { llamar } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 import type { CacheSaldos, RepositorioCaptacion, ServicioClientes, ServicioOperaciones } from './casos-uso.ts';
 
 export const DDL = `
@@ -58,6 +59,8 @@ INSERT INTO captacion.producto_captacion (tipo, nombre, tasa_ea) VALUES
   ('ahorro', 'Cuenta de ahorros', 1.5), ('corriente', 'Cuenta corriente', 0), ('cdt', 'Certificado de depósito a término', 0)
 ON CONFLICT (tipo) DO NOTHING;`;
 
+const CDT = 'SELECT *, fecha_vencimiento <= CURRENT_DATE AS vencido FROM captacion.cdt';
+
 export function crearRepositorio(bd: Bd): RepositorioCaptacion {
   return {
     productoPorTipo: async (tipo) => {
@@ -107,8 +110,11 @@ export function crearRepositorio(bd: Bd): RepositorioCaptacion {
       await bd.consulta("UPDATE captacion.cdt SET estado = 'anulado' WHERE id_cdt = $1", [id]);
     },
     cdts: (idCliente) => idCliente
-      ? bd.consulta("SELECT * FROM captacion.cdt WHERE id_cliente = $1 AND estado <> 'anulado' ORDER BY id_cdt DESC", [idCliente])
-      : bd.consulta("SELECT * FROM captacion.cdt WHERE estado <> 'anulado' ORDER BY id_cdt DESC LIMIT 200"),
+      ? bd.consulta(`${CDT} WHERE id_cliente = $1 AND estado <> 'anulado' ORDER BY id_cdt DESC`, [idCliente])
+      : bd.consulta(`${CDT} WHERE estado <> 'anulado' ORDER BY id_cdt DESC LIMIT 200`),
+    cdt: (id) => bd.uno(`${CDT} WHERE id_cdt = $1`, [id]),
+    cambiarEstadoCdt: async (id, de, a) =>
+      (await bd.consulta('UPDATE captacion.cdt SET estado = $3 WHERE id_cdt = $1 AND estado = $2 RETURNING 1', [id, de, a])).length > 0,
     cuentasALiquidar: (periodo) => bd.consulta(
       `SELECT c.*, p.tasa_ea FROM captacion.cuenta c JOIN captacion.producto_captacion p USING (id_producto)
        WHERE c.tipo = 'ahorro' AND c.estado = 'activa' AND c.saldo > 0 AND p.tasa_ea > 0

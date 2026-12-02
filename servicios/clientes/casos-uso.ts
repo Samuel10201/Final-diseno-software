@@ -1,7 +1,7 @@
 // Casos de uso de Clientes (CRM): UC-001 Registrar y administrar clientes (KYC / vinculación, expediente digital).
-import type { Actor } from '../compartido/http.ts';
-import type { Evento } from '../compartido/bus-eventos.ts';
-import { ErrorNegocio, exigirRol, exigirTitular } from '../compartido/http.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import type { Evento } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirRol, exigirTitular } from '../compartido/nucleo.ts';
 import type { Cliente, DatosCliente, Notificacion, VerificacionKyc } from './dominio.ts';
 import { TIPOS_DOCUMENTO, evaluarKyc, notificacionesDe, validarCliente } from './dominio.ts';
 

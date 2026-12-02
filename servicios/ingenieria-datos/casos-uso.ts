@@ -1,9 +1,9 @@
 // Casos de uso de ingeniería de datos: UC-018 Gestionar Data Lake y BI
 // (ingesta cruda, ETL al Data Warehouse, consultas analíticas y modelo predictivo).
-import type { Actor } from '../compartido/http.ts';
-import { exigirRol } from '../compartido/http.ts';
-import type { Evento } from '../compartido/bus-eventos.ts';
-import type { InfoObjeto } from '../compartido/almacen.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { exigirRol } from '../compartido/nucleo.ts';
+import type { Evento } from '../compartido/nucleo.ts';
+import type { InfoObjeto } from '../compartido/nucleo.ts';
 import { COEFICIENTES, claveCruda, particionDe, probabilidadImpago } from './dominio.ts';
 
 // ---- puertos de salida

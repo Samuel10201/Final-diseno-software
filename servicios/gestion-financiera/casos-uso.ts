@@ -1,7 +1,7 @@
 // Casos de uso de Gestión financiera: UC-012 Gestionar contabilidad bancaria (contabilidad, tesorería, presupuesto).
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirRol } from '../compartido/http.ts';
-import type { Evento } from '../compartido/bus-eventos.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirRol } from '../compartido/nucleo.ts';
+import type { Evento } from '../compartido/nucleo.ts';
 import type { Asiento } from './dominio.ts';
 import { asientoDe, encajeRequerido, saldoSegunNaturaleza, validarPartidaDoble } from './dominio.ts';
 

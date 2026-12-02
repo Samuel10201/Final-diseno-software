@@ -1,9 +1,9 @@
 // Capa de casos de uso de Seguridad y auditoría:
 // UC-015 Gestionar identidades y accesos · UC-019 Gestionar auditoría y trazabilidad.
 // Depende solo de puertos (interfaces); los adaptadores se inyectan en index.ts.
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirRol } from '../compartido/http.ts';
-import type { Evento } from '../compartido/bus-eventos.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirRol } from '../compartido/nucleo.ts';
+import type { Evento } from '../compartido/nucleo.ts';
 import type { DesafioMfa, RegistroAuditoria, Usuario, EstadoUsuario } from './dominio.ts';
 import {
   HASH_INICIAL, MAX_INTENTOS, MFA_MAX_INTENTOS, claveCorrecta, codigoCorrecto, nuevoDesafio, nuevoUsuario, publico,

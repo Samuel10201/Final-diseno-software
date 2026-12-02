@@ -1,7 +1,7 @@
 // Casos de uso de Colocación (Core Banking): UC-006 Solicitar crédito · UC-007 Evaluar y aprobar crédito ·
 // UC-008 Desembolsar crédito · UC-009 Administrar cuotas y amortizaciones · UC-011 Gestionar cartera y cobranza.
-import type { Actor } from '../compartido/http.ts';
-import { ACTOR_SISTEMA, ErrorNegocio, exigirRol, exigirTitular } from '../compartido/http.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ACTOR_SISTEMA, ErrorNegocio, exigirRol, exigirTitular } from '../compartido/nucleo.ts';
 import type { CuotaPlan } from './dominio.ts';
 import {
   LINEAS, accionCobranza, calificacionCartera, cuotaFija, recomendar, tablaAmortizacion, validarSolicitud, verificarAtribucion,

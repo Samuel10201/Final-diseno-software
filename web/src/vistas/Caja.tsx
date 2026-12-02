@@ -50,64 +50,60 @@ export default function Caja() {
 
   return (
     <div className="rejilla">
-      <div className="columna">
-        <Tarjeta titulo="Consultar cuenta">
-          <form className="acciones" onSubmit={(e) => { e.preventDefault(); consultar(); }}>
-            <input placeholder="Número de cuenta" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 220 }} inputMode="numeric" required aria-label="Número de cuenta" />
-            <button className="primario" disabled={busqueda.ocupado}>Consultar</button>
-          </form>
-          <div className="chips">
-            <span className="tenue">Cuentas de prueba:</span>
-            {PRUEBA.map(([n, quien]) => (
-              <button key={n} type="button" className={cuenta?.numero === n ? 'activa' : ''} onClick={() => consultar(n)}>{quien} · {n}</button>
-            ))}
-          </div>
-          <Aviso mensaje={busqueda.mensaje} />
-          {cuenta && (
-            <dl className="lista-datos">
-              <dt>Cuenta</dt><dd>{cuenta.numero} · {etiqueta(cuenta.tipo)}</dd>
-              <dt>Cliente</dt><dd>{nombre(cuenta.id_cliente)} · {cuenta.ciudad}</dd>
-              <dt>Saldo</dt><dd><strong>{pesos(cuenta.saldo)}</strong></dd>
-              <dt>Estado</dt><dd><EstadoDe valor={cuenta.estado} /></dd>
-            </dl>
-          )}
-        </Tarjeta>
+      <Tarjeta ancho titulo="Consultar cuenta">
+        <form className="acciones" onSubmit={(e) => { e.preventDefault(); consultar(); }}>
+          <input placeholder="Número de cuenta" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 220 }} inputMode="numeric" required aria-label="Número de cuenta" />
+          <button className="primario" disabled={busqueda.ocupado}>Consultar</button>
+        </form>
+        <div className="chips">
+          <span className="tenue">Cuentas de prueba:</span>
+          {PRUEBA.map(([n, quien]) => (
+            <button key={n} type="button" className={cuenta?.numero === n ? 'activa' : ''} onClick={() => consultar(n)}>{quien} · {n}</button>
+          ))}
+        </div>
+        <Aviso mensaje={busqueda.mensaje} />
         {cuenta && (
-          <Tarjeta titulo="Registrar operación" detalle="Tope en oficina: $50.000.000 por transacción">
-            <form className="formulario" onSubmit={(e) => { e.preventDefault(); operar(); }}>
+          <dl className="datos-fila">
+            <div><dt>Cuenta</dt><dd>{cuenta.numero} · {etiqueta(cuenta.tipo)}</dd></div>
+            <div><dt>Cliente</dt><dd>{nombre(cuenta.id_cliente)} · {cuenta.ciudad}</dd></div>
+            <div><dt>Saldo</dt><dd>{pesos(cuenta.saldo)}</dd></div>
+            <div><dt>Estado</dt><dd><EstadoDe valor={cuenta.estado} /></dd></div>
+          </dl>
+        )}
+      </Tarjeta>
+      {cuenta && (
+        <Tarjeta titulo="Registrar operación" detalle="Tope en oficina: $50.000.000 por transacción">
+          <form className="formulario" onSubmit={(e) => { e.preventDefault(); operar(); }}>
+                          <Campo etiqueta="Operación">
+                <select value={tipo} onChange={(e) => setTipo(e.target.value as any)}>
+                  <option value="deposito">Depósito</option><option value="retiro">Retiro</option><option value="pago_recaudo">Pago de recaudo</option>
+                </select>
+              </Campo>
+              <Campo etiqueta="Valor" ayuda={excede ? 'Supera el saldo de la cuenta' : enPesos(valor)} error={!!excede}>
+                <input type="number" min="1" value={valor} onChange={(e) => setValor(e.target.value)} required />
+              </Campo>
+            {tipo === 'pago_recaudo' && (
               <div className="fila-campos">
-                <Campo etiqueta="Operación">
-                  <select value={tipo} onChange={(e) => setTipo(e.target.value as any)}>
-                    <option value="deposito">Depósito</option><option value="retiro">Retiro</option><option value="pago_recaudo">Pago de recaudo</option>
+                <Campo etiqueta="Convenio">
+                  <select value={convenio} onChange={(e) => setConvenio(e.target.value)}>
+                    {(convenios.datos ?? []).map((c) => <option key={c.id_convenio} value={c.id_convenio}>{c.empresa}</option>)}
                   </select>
                 </Campo>
-                <Campo etiqueta="Valor" ayuda={excede ? 'Supera el saldo de la cuenta' : enPesos(valor)}>
-                  <input type="number" min="1" value={valor} onChange={(e) => setValor(e.target.value)} required />
-                </Campo>
+                <Campo etiqueta="Referencia"><input value={referencia} onChange={(e) => setReferencia(e.target.value)} required /></Campo>
               </div>
-              {tipo === 'pago_recaudo' && (
-                <div className="fila-campos">
-                  <Campo etiqueta="Convenio">
-                    <select value={convenio} onChange={(e) => setConvenio(e.target.value)}>
-                      {(convenios.datos ?? []).map((c) => <option key={c.id_convenio} value={c.id_convenio}>{c.empresa}</option>)}
-                    </select>
-                  </Campo>
-                  <Campo etiqueta="Referencia"><input value={referencia} onChange={(e) => setReferencia(e.target.value)} required /></Campo>
-                </div>
-              )}
-              <Aviso mensaje={op.mensaje} />
-              <button className="primario" disabled={op.ocupado || !!excede}>Revisar y aplicar</button>
-            </form>
-          </Tarjeta>
-        )}
-      </div>
+            )}
+            <Aviso mensaje={op.mensaje} />
+            <button className="primario" disabled={op.ocupado || !!excede}>Revisar y aplicar</button>
+          </form>
+        </Tarjeta>
+      )}
       {cuenta && (
         <Tarjeta titulo="Últimas transacciones de la cuenta">
-          <Tabla filas={historial.datos} vacio="Sin transacciones" columnas={[
+          <Tabla key={cuenta.id_cuenta} porPagina={5} filas={historial.datos} vacio="Sin transacciones" columnas={[
             { titulo: '#', valor: (t: any) => t.id_transaccion },
             { titulo: 'Fecha', nowrap: true, valor: (t: any) => fechaHora(t.fecha) },
             { titulo: 'Tipo', valor: (t: any) => etiqueta(t.tipo) },
-            { titulo: 'Canal', valor: (t: any) => t.canal },
+            { titulo: 'Canal', valor: (t: any) => etiqueta(t.canal) },
             { titulo: 'Valor', num: true, valor: (t: any) => pesos(t.valor) },
             { titulo: 'Estado', valor: (t: any) => <EstadoDe valor={t.estado} /> },
           ]} />

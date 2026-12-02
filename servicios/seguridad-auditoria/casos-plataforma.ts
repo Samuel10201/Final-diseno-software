@@ -1,7 +1,7 @@
 // Casos de uso de gobierno de la plataforma (dominio 9 del diagrama de casos de uso):
 // UC-016 Administrar infraestructura Cloud (estado del bus de eventos) · UC-017 Gestionar respaldo y recuperación.
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirRol } from '../compartido/http.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirRol } from '../compartido/nucleo.ts';
 
 export type ResultadoServicio = { servicio: string; esquema?: string; tablas?: number; filas?: number; bytes?: number; error?: string };
 export type Manifiesto = { id: string; fecha: string; creado_por: string; servicios: ResultadoServicio[]; completo: boolean };

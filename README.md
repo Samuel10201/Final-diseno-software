@@ -36,7 +36,9 @@ Cada servicio se encuentra en `servicios/<nombre>/` y respeta las capas de la ar
 | `adaptadores-salida.ts` | Adaptadores de salida | Repositorio PostgreSQL o colecciones NoSQL y clientes REST hacia otros servicios |
 | `index.ts` | Adaptadores de entrada y composición | Rutas HTTP, consumidores del bus e inyección de los adaptadores |
 
-`servicios/compartido/` contiene el acceso a la base de datos, el bus de eventos, el adaptador NoSQL,
+Las dependencias van hacia adentro: `dominio.ts` y `casos-uso.ts` solo importan `compartido/nucleo.ts`
+(actor, permisos y errores de negocio, sin librerías). El resto de `servicios/compartido/` es de los
+adaptadores: contiene el acceso a la base de datos, el bus de eventos, el adaptador NoSQL,
 el almacenamiento de objetos, el respaldo por esquema y las piezas HTTP comunes. `servicios/gateway/`
 contiene el API Gateway y la carga de datos de demostración. `web/` contiene el portal.
 
@@ -47,7 +49,7 @@ como en el diagrama de casos de uso.
 
 | Servicio | Base de datos | Casos de uso |
 |---|---|---|
-| Captación | PostgreSQL + caché de saldos | UC-002, UC-003, UC-004, UC-005, liquidación de intereses |
+| Captación | PostgreSQL + caché de saldos | UC-002, UC-003, UC-004 (constituir y redimir CDT), UC-005, liquidación de intereses |
 | Colocación | PostgreSQL | UC-006, UC-007, UC-008, UC-009, UC-011 (cartera, cobranza y recordatorios) |
 | Operaciones | PostgreSQL | UC-010, transacciones, conciliaciones, UC-020 (canales y sus topes) |
 | Clientes (CRM) | PostgreSQL | UC-001 (KYC / SARLAFT, expediente digital), notificaciones por SMS y correo |
@@ -123,12 +125,12 @@ pantalla.
 |---|---|---|
 | `cliente.ana` | Cliente personal | Saldos y movimientos, transferencias, pagos, CDT, créditos, notificaciones; elige el canal |
 | `empresa.caribe` | Cliente corporativo | Lo mismo desde el portal empresarial (tope mayor) |
-| `asesor.luis` | Asesor comercial | Registrar clientes, KYC, expediente, abrir cuentas |
+| `asesor.luis` | Asesor comercial | Registrar y actualizar clientes, KYC, expediente, abrir cuentas y CDT |
 | `cajero.marta` | Cajero | Depósitos, retiros y recaudos en oficina |
 | `analista.jorge` | Analista de crédito | Analizar y aprobar hasta $50 millones, desembolsar, cartera y recordatorios |
 | `gerente.paula` | Gerente de oficina | Aprobar hasta $300 millones, tablero BI y modelo predictivo |
 | `director.felipe` | Director financiero | Contabilidad, tesorería, presupuesto, conciliación, informes regulatorios |
-| `riesgos.carla` | Oficial de riesgos | Alertas de fraude y AML, riesgo operacional |
+| `riesgos.carla` | Oficial de riesgos | Alertas de fraude y AML, riesgo operacional y crediticio |
 | `seguridad.diego` | Oficial de seguridad | Usuarios, bloqueos, auditoría |
 | `auditor.sofia` | Auditor interno | Trazabilidad y verificación de la cadena de auditoría |
 | `admin.ti` | Administrador de TI | Salud y métricas, bus de eventos, respaldos, canales digitales |

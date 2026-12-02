@@ -1,8 +1,8 @@
 // Capa de entidades de Seguridad y auditoría: Rol, Usuario, RegistroAuditoria.
 // Reglas puras, sin base de datos ni HTTP.
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
-import type { Rol } from '../compartido/http.ts';
-import { ErrorNegocio } from '../compartido/http.ts';
+import type { Rol } from '../compartido/nucleo.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 export type EstadoUsuario = 'activo' | 'bloqueado';
 

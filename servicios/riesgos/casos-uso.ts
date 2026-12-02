@@ -1,7 +1,7 @@
 // Casos de uso de Riesgos: UC-013 Administrar riesgos financieros (crediticio, operacional, fraude y AML).
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirRol } from '../compartido/http.ts';
-import type { Evento } from '../compartido/bus-eventos.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirRol } from '../compartido/nucleo.ts';
+import type { Evento } from '../compartido/nucleo.ts';
 import type { AlertaFraude, Calificacion, TransaccionObservada } from './dominio.ts';
 import { VENTANA_MINUTOS, evaluarFraude, nivelDe, puntajeCentral } from './dominio.ts';
 

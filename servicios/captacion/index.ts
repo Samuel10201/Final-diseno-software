@@ -31,6 +31,7 @@ export async function iniciar(): Promise<void> {
   app.get('/cuentas/:id', async (c) => c.json(await casos.saldoYMovimientos(actorDe(c), Number(c.req.param('id')))));
   app.get('/cdts', async (c) => c.json(await casos.cdts(actorDe(c), idCliente(c.req.query('id_cliente')))));
   app.post('/cdts', async (c) => c.json(await casos.constituirCdt(actorDe(c), await cuerpo(c)), 201));
+  app.post('/cdts/:id/redencion', async (c) => c.json(await casos.redimirCdt(actorDe(c), Number(c.req.param('id')))));
   app.post('/liquidaciones', async (c) => c.json(await casos.liquidarIntereses(actorDe(c), (await cuerpo(c)).periodo)));
   app.post('/interno/movimientos', async (c) => c.json(await casos.aplicarMovimiento(actorDe(c), await cuerpo(c))));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));

@@ -1,9 +1,8 @@
 // Casos de uso de Operaciones (Core Banking): transacciones, UC-010 Gestionar pagos y recaudos y conciliaciones.
 // Una transacción mueve dinero entre cuentas de Captación (saga con compensación) y publica
 // "transaccion.registrada": de ahí la contabilizan Gestión financiera, la vigila Riesgos y la audita Seguridad.
-import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirInterno, exigirRol } from '../compartido/http.ts';
-import type { Bd } from '../compartido/bd.ts';
+import type { Actor } from '../compartido/nucleo.ts';
+import { ErrorNegocio, exigirInterno, exigirRol } from '../compartido/nucleo.ts';
 import type { Canal, SolicitudTransaccion } from './dominio.ts';
 import { REGLAS, canalDe, validarCanal, validarSolicitud } from './dominio.ts';
 
@@ -15,10 +14,11 @@ export type Transaccion = {
 type ResultadoMovimiento = { saldo_resultante: number; tipo_cuenta: string; id_cliente: number; numero: string };
 
 // ---- puertos de salida
-export interface RepositorioOperaciones {
+/** Tx es la unidad de trabajo del adaptador: el caso de uso la pasa de un puerto a otro sin saber qué es. */
+export interface RepositorioOperaciones<Tx = unknown> {
   crear(t: Omit<Transaccion, 'id_transaccion' | 'estado' | 'motivo_rechazo' | 'fecha'>): Promise<Transaccion>;
-  marcar(id: number, estado: string, motivo: string | null, tx?: Bd): Promise<Transaccion>;
-  registrarPagoRecaudo(idTx: number, idConvenio: number, referencia: string, tx?: Bd): Promise<void>;
+  marcar(id: number, estado: string, motivo: string | null, tx?: Tx): Promise<Transaccion>;
+  registrarPagoRecaudo(idTx: number, idConvenio: number, referencia: string, tx?: Tx): Promise<void>;
   convenio(id: number): Promise<{ id_convenio: number; empresa: string; codigo: string } | null>;
   convenios(): Promise<unknown[]>;
   canal(codigo: string): Promise<Canal | null>;
@@ -30,7 +30,7 @@ export interface RepositorioOperaciones {
   guardarConciliacion(fecha: string, detalles: { id_transaccion: number; resultado: string }[]): Promise<{ id_conciliacion: number; diferencias: number }>;
   conciliaciones(): Promise<unknown[]>;
   estadisticas(): Promise<unknown>;
-  enTransaccion<R>(trabajo: (tx: Bd) => Promise<R>): Promise<R>;
+  enTransaccion<R>(trabajo: (tx: Tx) => Promise<R>): Promise<R>;
 }
 export interface ServicioCaptacion {
   mover(actor: Actor, d: { id_cuenta: number; id_transaccion: number; tipo: 'credito' | 'debito'; valor: number; concepto: string; id_cliente_titular: number | null }): Promise<ResultadoMovimiento>;
@@ -38,10 +38,10 @@ export interface ServicioCaptacion {
 export interface ServicioContabilidad {
   transaccionesContabilizadas(ids: number[]): Promise<number[]>;
 }
-export type Publicar = (tipo: string, datos: unknown, actor: Actor | null, tx?: Bd) => Promise<number>;
+export type Publicar<Tx = unknown> = (tipo: string, datos: unknown, actor: Actor | null, tx?: Tx) => Promise<number>;
 
-export function crearCasosOperaciones(dep: {
-  repo: RepositorioOperaciones; captacion: ServicioCaptacion; contabilidad: ServicioContabilidad; publicar: Publicar;
+export function crearCasosOperaciones<Tx>(dep: {
+  repo: RepositorioOperaciones<Tx>; captacion: ServicioCaptacion; contabilidad: ServicioContabilidad; publicar: Publicar<Tx>;
 }) {
   const { repo, captacion, contabilidad, publicar } = dep;
 

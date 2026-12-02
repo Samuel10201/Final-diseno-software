@@ -4,7 +4,8 @@
 import type { Hono } from 'hono';
 import type { Bd } from './bd.ts';
 import type { Almacen } from './almacen.ts';
-import { ErrorNegocio, actorDe, exigirInterno } from './http.ts';
+import { actorDe } from './http.ts';
+import { ErrorNegocio, exigirInterno } from './nucleo.ts';
 
 export const BUCKET_RESPALDOS = 'erp-respaldos';
 

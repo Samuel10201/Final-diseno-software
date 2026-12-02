@@ -60,7 +60,7 @@ INSERT INTO operaciones.canal (codigo, nombre, tope_transaccion) VALUES
   ${CANALES_INICIALES.map(([c, n, t]) => `('${c}', '${n}', ${t})`).join(', ')}
 ON CONFLICT (codigo) DO NOTHING;`;
 
-export function crearRepositorio(bd: Bd): RepositorioOperaciones {
+export function crearRepositorio(bd: Bd): RepositorioOperaciones<Bd> {
   return {
     crear: (t) => bd.uno(
       `INSERT INTO operaciones.transaccion (tipo, canal, valor, id_cuenta_origen, id_cuenta_destino, id_cajero, id_oficina)

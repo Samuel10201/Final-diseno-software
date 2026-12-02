@@ -1,5 +1,5 @@
 // Capa de entidades de Gestión financiera: CuentaContable, AsientoContable (+ detalle), Presupuesto, PosicionTesoreria.
-import { ErrorNegocio } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 
 /** Plan único de cuentas (PUC) simplificado del sector financiero. */
 export const PUC: [string, string, 'debito' | 'credito'][] = [
@@ -35,6 +35,12 @@ export function asientoDe(t: {
     case 'pago_recaudo': return { descripcion: `Recaudo ${t.convenio ?? ''}`.trim(), lineas: [d(o, v), c('2595', v)] };
     case 'desembolso': return { descripcion: 'Desembolso de crédito', lineas: [d('1410', v), c(de, v)] };
     case 'constitucion_cdt': return { descripcion: 'Constitución de CDT', lineas: [d(o, v), c('2107', v)] };
+    case 'redencion_cdt': {
+      const interes = Number(t.detalle?.interes ?? 0);
+      const lineas = [d('2107', v - interes)];
+      if (interes > 0) lineas.push(d('5102', interes));
+      return { descripcion: 'Redención de CDT', lineas: [...lineas, c(de, v)] };
+    }
     case 'abono_intereses': return { descripcion: 'Abono de intereses a cuentas de ahorro', lineas: [d('5102', v), c(de, v)] };
     case 'pago_cuota': {
       const interes = Number(t.detalle?.interes ?? 0);

@@ -128,7 +128,7 @@ function Respaldos() {
           (m: any) => `Respaldo ${m.id} creado: ${m.servicios.reduce((s: number, x: any) => s + (x.filas ?? 0), 0)} filas de ${m.servicios.length} microservicios`)) lista.recargar();
       }}>Crear respaldo ahora</button>}>
       <Aviso mensaje={a.mensaje ?? lista.error} />
-      <Tabla filas={lista.datos} vacio="Aún no hay respaldos" columnas={[
+      <Tabla porPagina={5} filas={lista.datos} vacio="Aún no hay respaldos" columnas={[
         { titulo: 'Respaldo', valor: (r: any) => <strong>{r.id}</strong> },
         { titulo: 'Fecha', nowrap: true, valor: (r: any) => fechaHora(r.fecha) },
         { titulo: 'Creado por', valor: (r: any) => r.creado_por },

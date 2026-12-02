@@ -4,7 +4,7 @@ import { crearBus } from '../compartido/bus-eventos.ts';
 import { crearAlmacen } from '../compartido/almacen.ts';
 import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
-import type { Rol } from '../compartido/http.ts';
+import type { Rol } from '../compartido/nucleo.ts';
 import { crearAdaptadores, crearAdaptadoresPlataforma } from './adaptadores-salida.ts';
 import { crearCasosPlataforma } from './casos-plataforma.ts';
 import { crearCasosSeguridad } from './casos-uso.ts';

@@ -1,6 +1,7 @@
 // Almacenamiento de objetos (Amazon S3 en el diseño): buckets con objetos JSON identificados por clave.
 // Lo usan los respaldos (bucket erp-respaldos) y el Data Lake (bucket erp-data-lake).
 // En el prototipo los objetos se guardan en el esquema "almacen"; cambiar a S3 es reemplazar este archivo.
+import type { InfoObjeto } from './nucleo.ts';
 import type { Bd } from './bd.ts';
 import { migrar } from './bd.ts';
 
@@ -15,7 +16,6 @@ CREATE TABLE IF NOT EXISTS almacen.objeto (
   PRIMARY KEY (bucket, clave)
 );`;
 
-export type InfoObjeto = { clave: string; bytes: number; fecha: string };
 export type Almacen = ReturnType<typeof crearAlmacen>;
 
 export function crearAlmacen(bd: Bd) {

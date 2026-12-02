@@ -1,6 +1,6 @@
 // Adaptador de salida de Gestión financiera: repositorio PostgreSQL (esquema "finanzas").
 import type { Bd } from '../compartido/bd.ts';
-import { ErrorNegocio } from '../compartido/http.ts';
+import { ErrorNegocio } from '../compartido/nucleo.ts';
 import type { RepositorioFinanzas } from './casos-uso.ts';
 import { PUC } from './dominio.ts';
 

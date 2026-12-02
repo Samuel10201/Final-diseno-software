@@ -4,16 +4,7 @@
 // así un evento nunca se pierde ni se publica de una operación que hizo rollback.
 import type { Bd } from './bd.ts';
 import { migrar } from './bd.ts';
-import type { Actor } from './http.ts';
-
-export type Evento<D = any> = {
-  id: number;
-  tipo: string;
-  origen: string;
-  datos: D;
-  actor: Actor | null;
-  fecha: string;
-};
+import type { Actor, Evento } from './nucleo.ts';
 
 const ESQUEMA_BUS = `
 CREATE SCHEMA IF NOT EXISTS bus;

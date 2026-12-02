@@ -1,56 +1,59 @@
 // Asesor comercial: vinculación de clientes (KYC / SARLAFT), expediente digital y apertura de productos.
 import { useState } from 'react';
+import type { CSSProperties } from 'react';
+import { Cdts } from './MisProductos.tsx';
 import { api, olvidarNombresClientes, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
 import { Aviso, Campo, EstadoDe, Tabla, Tarjeta, etiqueta, fecha, pesos, useConfirmar } from '../ui.tsx';
 
 const CIUDADES = ['Barranquilla', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'];
+const SEGMENTOS: Record<string, string[]> = { persona: ['masivo', 'preferencial'], empresa: ['pyme', 'corporativo'] };
 
 export default function Clientes(_: { usuario: Usuario }) {
   const [texto, setTexto] = useState('');
   const [buscar, setBuscar] = useState('');
   const lista = useCarga<any[]>(() => api(`/clientes/clientes?q=${encodeURIComponent(buscar)}`), [buscar]);
   const [elegido, setElegido] = useState<number | null>(null);
+  const [registrando, setRegistrando] = useState(false);
+
+  const id = elegido ?? lista.datos?.[0]?.id_cliente ?? null; // siempre hay una ficha a la vista
 
   return (
     <div className="rejilla">
-      <div className="columna">
-        <Tarjeta titulo="Clientes" accion={
-          <form className="acciones" onSubmit={(e) => { e.preventDefault(); setBuscar(texto); }}>
-            <input placeholder="Nombre o documento" value={texto} onChange={(e) => setTexto(e.target.value)} style={{ width: 200 }} />
-            <button>Buscar</button>
-          </form>}>
-          <Aviso mensaje={lista.error} />
-          <Tabla filas={lista.datos} seleccion={(c: any) => setElegido(c.id_cliente)} activa={(c: any) => c.id_cliente === elegido} columnas={[
-            { titulo: '#', valor: (c: any) => c.id_cliente },
-            { titulo: 'Nombre / razón social', valor: (c: any) => c.nombre_razon_social },
-            { titulo: 'Documento', valor: (c: any) => c.documento },
-            { titulo: 'Ciudad', valor: (c: any) => c.ciudad },
-            { titulo: 'KYC', valor: (c: any) => <EstadoDe valor={c.estado_kyc} /> },
-          ]} />
-        </Tarjeta>
-        <NuevoCliente alCrear={(id) => { lista.recargar(); setElegido(id); }} />
-      </div>
-      {elegido ? <Ficha id={elegido} alCambiar={lista.recargar} /> : (
-        <Tarjeta titulo="Ficha del cliente"><p className="tenue">Seleccione un cliente para ver su expediente, su vinculación y sus productos.</p></Tarjeta>
+      {registrando && <NuevoCliente alCerrar={() => setRegistrando(false)} alCrear={(nuevo) => { lista.recargar(); setElegido(nuevo); }} />}
+      <Tarjeta titulo="Clientes" detalle="Seleccione uno para ver su ficha" accion={!registrando && (
+        <button className="primario" onClick={() => setRegistrando(true)}>Registrar cliente</button>)}>
+        <form className="busqueda" onSubmit={(e) => { e.preventDefault(); setBuscar(texto); setElegido(null); }}>
+          <input placeholder="Nombre o documento" aria-label="Buscar por nombre o documento" value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <button>Buscar</button>
+        </form>
+        <Aviso mensaje={lista.error} />
+        <Tabla key={buscar} porPagina={5} filas={lista.datos} vacio="Ningún cliente coincide con la búsqueda" seleccion={(c: any) => setElegido(c.id_cliente)} activa={(c: any) => c.id_cliente === id} columnas={[
+          { titulo: 'Cliente', valor: (c: any) => <>{c.nombre_razon_social}<span className="secundario">#{c.id_cliente} · {c.documento}</span></> },
+          { titulo: 'Ciudad', valor: (c: any) => c.ciudad },
+          { titulo: 'KYC', valor: (c: any) => <EstadoDe valor={c.estado_kyc} /> },
+        ]} />
+      </Tarjeta>
+      {id ? <Ficha key={id} id={id} alCambiar={lista.recargar} /> : (
+        <Tarjeta titulo="Ficha del cliente"><p className="vacio">Seleccione un cliente para ver su expediente, su vinculación y sus productos.</p></Tarjeta>
       )}
     </div>
   );
 }
 
-function NuevoCliente({ alCrear }: { alCrear: (id: number) => void }) {
+function NuevoCliente({ alCrear, alCerrar }: { alCrear: (id: number) => void; alCerrar: () => void }) {
   const a = useAccion();
   const vacio = { tipo: 'persona', documento: '', nombre_razon_social: '', ciudad: 'Barranquilla', segmento: 'masivo' };
   const [f, setF] = useState(vacio);
-  const segmentos = f.tipo === 'persona' ? ['masivo', 'preferencial'] : ['pyme', 'corporativo'];
+  const segmentos = SEGMENTOS[f.tipo];
   return (
-    <Tarjeta titulo="Registrar cliente" detalle="UC-001 · crea también su expediente digital">
-      <form className="formulario" onSubmit={async (e) => {
+    <Tarjeta ancho titulo="Registrar cliente" detalle="UC-001 · crea también su expediente digital"
+      accion={<button className="enlace" onClick={alCerrar}>Cerrar</button>}>
+      <form className="formulario-fila" style={{ '--campos': 5 } as CSSProperties} onSubmit={async (e) => {
         e.preventDefault();
         const r = await a.ejecutar(() => api('/clientes/clientes', 'POST', f), (c: any) => `Cliente #${c.id_cliente} registrado. Falta su vinculación KYC.`);
         if (r) { setF(vacio); olvidarNombresClientes(); alCrear(r.id_cliente); }
       }}>
-        <div className="fila-campos">
           <Campo etiqueta="Tipo">
             <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value, segmento: e.target.value === 'persona' ? 'masivo' : 'pyme' })}>
               <option value="persona">Persona natural</option><option value="empresa">Empresa</option>
@@ -59,20 +62,17 @@ function NuevoCliente({ alCrear }: { alCrear: (id: number) => void }) {
           <Campo etiqueta={f.tipo === 'persona' ? 'Cédula' : 'NIT'}>
             <input value={f.documento} onChange={(e) => setF({ ...f, documento: e.target.value })} required inputMode="numeric" />
           </Campo>
-        </div>
         <Campo etiqueta={f.tipo === 'persona' ? 'Nombre completo' : 'Razón social'}>
           <input value={f.nombre_razon_social} onChange={(e) => setF({ ...f, nombre_razon_social: e.target.value })} required />
         </Campo>
-        <div className="fila-campos">
           <Campo etiqueta="Ciudad">
             <select value={f.ciudad} onChange={(e) => setF({ ...f, ciudad: e.target.value })}>{CIUDADES.map((c) => <option key={c}>{c}</option>)}</select>
           </Campo>
           <Campo etiqueta="Segmento">
             <select value={f.segmento} onChange={(e) => setF({ ...f, segmento: e.target.value })}>{segmentos.map((s) => <option key={s}>{s}</option>)}</select>
           </Campo>
-        </div>
-        <Aviso mensaje={a.mensaje} />
         <button className="primario" disabled={a.ocupado}>Registrar</button>
+        <Aviso mensaje={a.mensaje} />
       </form>
     </Tarjeta>
   );
@@ -81,6 +81,8 @@ function NuevoCliente({ alCrear }: { alCrear: (id: number) => void }) {
 function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
   const ficha = useCarga<any>(() => api(`/clientes/clientes/${id}`), [id]);
   const cuentas = useCarga<any[]>(() => api(`/captacion/cuentas?id_cliente=${id}`), [id]);
+  const cdts = useCarga<any[]>(() => api(`/captacion/cdts?id_cliente=${id}`), [id]);
+  const [editando, setEditando] = useState(false);
   const kyc = useAccion();
   const doc = useAccion();
   const abrir = useAccion();
@@ -91,12 +93,13 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
   if (!c) return <Tarjeta titulo="Ficha del cliente"><Aviso mensaje={ficha.error} /><p className="tenue">Cargando…</p></Tarjeta>;
 
   return (
-    <div className="columna">
+    <>
       <Tarjeta titulo={c.nombre_razon_social} detalle={`${c.tipo === 'persona' ? 'Cédula' : 'NIT'} ${c.documento} · ${c.ciudad} · ${c.segmento}`}
-        accion={<EstadoDe valor={c.estado_kyc} />}>
+        accion={<div className="acciones"><EstadoDe valor={c.estado_kyc} />{!editando && <button onClick={() => setEditando(true)}>Editar datos</button>}</div>}>
+        {editando && <EditarCliente cliente={c} alTerminar={(cambio) => { setEditando(false); if (cambio) { olvidarNombresClientes(); ficha.recargar(); alCambiar(); } }} />}
         {c.nivel_riesgo_sarlaft && <p className="tenue">Nivel de riesgo SARLAFT: <strong>{c.nivel_riesgo_sarlaft}</strong></p>}
         <h3>Productos</h3>
-        <Tabla filas={cuentas.datos} vacio="Sin cuentas" columnas={[
+        <Tabla porPagina={4} filas={cuentas.datos} vacio="Sin cuentas" columnas={[
           { titulo: 'Número', valor: (x: any) => x.numero },
           { titulo: 'Tipo', valor: (x: any) => etiqueta(x.tipo) },
           { titulo: 'Saldo', num: true, valor: (x: any) => pesos(x.saldo) },
@@ -139,7 +142,7 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
           <Aviso mensaje={kyc.mensaje} />
           <button className="primario" disabled={kyc.ocupado}>Registrar verificación</button>
         </form>
-        <Tabla filas={c.vinculaciones} vacio="Sin verificaciones" columnas={[
+        <Tabla porPagina={3} filas={c.vinculaciones} vacio="Sin verificaciones" columnas={[
           { titulo: 'Fecha', nowrap: true, valor: (x: any) => fecha(x.fecha_verificacion) },
           { titulo: 'Resultado', valor: (x: any) => <EstadoDe valor={x.resultado} /> },
           { titulo: 'Riesgo', valor: (x: any) => x.nivel_riesgo_sarlaft },
@@ -163,12 +166,44 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
           <button disabled={doc.ocupado}>Agregar</button>
         </form>
         <Aviso mensaje={doc.mensaje} />
-        <Tabla filas={c.documentos} vacio="Expediente sin documentos" columnas={[
+        <Tabla porPagina={3} filas={c.documentos} vacio="Expediente sin documentos" columnas={[
           { titulo: 'Tipo', valor: (x: any) => etiqueta(x.tipo) },
           { titulo: 'Archivo', valor: (x: any) => x.nombre },
           { titulo: 'Ruta', valor: (x: any) => <span className="hash">{x.ruta_s3}</span> },
         ]} />
       </Tarjeta>
-    </div>
+      <div className="ancho">
+        <Cdts titulo="CDT del cliente" cuentas={cuentas.datos} cdts={cdts.datos} alTerminar={() => { cuentas.recargar(); cdts.recargar(); }} />
+      </div>
+    </>
+  );
+}
+
+/** UC-001: actualización de los datos del cliente. El tipo y el documento no cambian: identifican al titular. */
+function EditarCliente({ cliente, alTerminar }: { cliente: any; alTerminar: (cambio: boolean) => void }) {
+  const a = useAccion();
+  const [f, setF] = useState({ nombre_razon_social: cliente.nombre_razon_social, ciudad: cliente.ciudad, segmento: cliente.segmento });
+  return (
+    <form className="formulario edicion" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await a.ejecutar(() => api(`/clientes/clientes/${cliente.id_cliente}`, 'PUT', f))) alTerminar(true);
+    }}>
+      <Campo etiqueta={cliente.tipo === 'persona' ? 'Nombre completo' : 'Razón social'}>
+        <input value={f.nombre_razon_social} onChange={(e) => setF({ ...f, nombre_razon_social: e.target.value })} required />
+      </Campo>
+      <div className="fila-campos">
+        <Campo etiqueta="Ciudad">
+          <select value={f.ciudad} onChange={(e) => setF({ ...f, ciudad: e.target.value })}>{CIUDADES.map((c) => <option key={c}>{c}</option>)}</select>
+        </Campo>
+        <Campo etiqueta="Segmento">
+          <select value={f.segmento} onChange={(e) => setF({ ...f, segmento: e.target.value })}>{SEGMENTOS[cliente.tipo].map((s) => <option key={s}>{s}</option>)}</select>
+        </Campo>
+      </div>
+      <Aviso mensaje={a.mensaje} />
+      <div className="acciones">
+        <button className="primario" disabled={a.ocupado}>Guardar cambios</button>
+        <button type="button" onClick={() => alTerminar(false)}>Cancelar</button>
+      </div>
+    </form>
   );
 }
