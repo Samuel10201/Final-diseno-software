@@ -1,10 +1,23 @@
 // Tablero de BI: indicadores de todos los dominios a partir de las estadísticas de cada microservicio.
+import { useState } from 'react';
 import { api, useCarga } from '../api.ts';
-import { Aviso, Barras, Cifra, Estado, Tarjeta, etiqueta, pesos } from '../ui.tsx';
+import { Aviso, Barras, Cifra, Estado, Pestanas, Tabla, Tarjeta, etiqueta, fecha, fechaHora, pesos } from '../ui.tsx';
 
 const millones = (v: number) => `$${(v / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
 
 export default function Tablero() {
+  const [p, setP] = useState<'indicadores' | 'datos' | 'modelo'>('indicadores');
+  return (
+    <>
+      <Pestanas activa={p} cambiar={setP} opciones={[['indicadores', 'Indicadores'], ['datos', 'Data Lake y Data Warehouse'], ['modelo', 'Modelo predictivo']]} />
+      {p === 'indicadores' && <Indicadores />}
+      {p === 'datos' && <Datos />}
+      {p === 'modelo' && <Modelo />}
+    </>
+  );
+}
+
+function Indicadores() {
   const r = useCarga<any>(() => api('/bi/resumen'));
   const d = r.datos;
   if (!d) return <><Aviso mensaje={r.error} /><p className="tenue">Cargando…</p></>;
@@ -45,6 +58,94 @@ export default function Tablero() {
           <Barras filas={(d.operaciones?.por_canal ?? []).map((c: any) => ({ nombre: etiqueta(c.canal), valor: c.cantidad }))} />
         </Tarjeta>
       </div>
+    </div>
+  );
+}
+
+/** Data Lake (zona cruda en el almacenamiento de objetos) y Data Warehouse (esquema estrella). */
+function Datos() {
+  const lago = useCarga<any>(() => api('/ingenieria-datos/data-lake'));
+  const dw = useCarga<any>(() => api('/ingenieria-datos/warehouse'));
+  const [objeto, setObjeto] = useState<{ clave: string; contenido: unknown } | null>(null);
+  const l = lago.datos;
+  return (
+    <div className="columna">
+      <Aviso mensaje={lago.error ?? dw.error} />
+      <div className="cifras" style={{ marginBottom: 0 }}>
+        <Cifra titulo="Objetos en el Data Lake" valor={l?.objetos ?? '—'} detalle={l ? `${Math.round(l.bytes / 1024)} KB en ${l.bucket}` : ''} />
+        <Cifra titulo="Particiones por fecha" valor={l?.particiones_fecha.length ?? '—'} />
+        <Cifra titulo="Hechos de transacción (DW)" valor={dw.datos?.resumen.hechos_transaccion ?? '—'} />
+        <Cifra titulo="Hechos de crédito (DW)" valor={dw.datos?.resumen.hechos_credito ?? '—'} />
+      </div>
+      <div className="rejilla">
+        <Tarjeta titulo="Zona cruda: eventos por tipo" detalle="Cada evento del bus se guarda tal cual en crudo/eventos/fecha=…/tipo=…/">
+          <Barras filas={(l?.por_tipo ?? []).map((t: any) => ({ nombre: t.tipo, valor: t.objetos }))} />
+        </Tarjeta>
+        <Tarjeta titulo="Objetos más recientes" detalle="Seleccione uno para ver su contenido">
+          <Tabla filas={l?.recientes} seleccion={async (o: any) => setObjeto({ clave: o.clave, contenido: await api(`/ingenieria-datos/data-lake/objeto?clave=${encodeURIComponent(o.clave)}`) })}
+            activa={(o: any) => o.clave === objeto?.clave} columnas={[
+              { titulo: 'Clave', valor: (o: any) => <span className="hash">{o.clave}</span> },
+              { titulo: 'Bytes', num: true, valor: (o: any) => o.bytes },
+              { titulo: 'Fecha', valor: (o: any) => fechaHora(o.fecha) },
+            ]} />
+          {objeto && <pre className="detalle" style={{ maxWidth: 'none' }}>{JSON.stringify(objeto.contenido, null, 2)}</pre>}
+        </Tarjeta>
+        <Tarjeta titulo="Data Warehouse: transacciones por día y tipo" detalle="hecho_transaccion ⋈ dim_fecha, cargado por ETL incremental desde el bus">
+          <Tabla filas={dw.datos?.transacciones_por_dia} vacio="Sin hechos cargados" columnas={[
+            { titulo: 'Fecha', valor: (f: any) => fecha(f.fecha) },
+            { titulo: 'Tipo', valor: (f: any) => etiqueta(f.tipo) },
+            { titulo: 'Cantidad', num: true, valor: (f: any) => f.cantidad },
+            { titulo: 'Valor', num: true, valor: (f: any) => pesos(f.valor) },
+          ]} />
+        </Tarjeta>
+        <Tarjeta titulo="Data Warehouse: créditos por línea" detalle="hecho_credito: desembolsos y recaudo de cuotas">
+          <Tabla filas={dw.datos?.creditos_por_linea} vacio="Sin créditos cargados" columnas={[
+            { titulo: 'Línea', valor: (f: any) => etiqueta(f.linea) },
+            { titulo: 'Créditos', num: true, valor: (f: any) => f.creditos },
+            { titulo: 'Desembolsado', num: true, valor: (f: any) => pesos(f.desembolsado) },
+            { titulo: 'Recaudado', num: true, valor: (f: any) => pesos(f.recaudado) },
+          ]} />
+        </Tarjeta>
+      </div>
+    </div>
+  );
+}
+
+const FACTOR: Record<string, string> = { mora: 'Días de mora', capacidad_pago: 'Cuota frente a ingresos', cuotas_vencidas: 'Cuotas vencidas', central_riesgo: 'Calificación de la central' };
+
+/** Modelo predictivo de riesgo de impago (regresión logística) sobre la cartera vigente. */
+function Modelo() {
+  const m = useCarga<any>(() => api('/ingenieria-datos/modelos/impago'));
+  const k = m.datos?.coeficientes;
+  return (
+    <div className="columna">
+      <Aviso mensaje={m.error} />
+      <Tarjeta titulo="Probabilidad de impago por crédito" detalle="Variables: mora y cuotas vencidas (Colocación), cuota frente a ingresos (solicitud) y calificación de la central (Riesgos)">
+        <Tabla filas={m.datos?.creditos} vacio="No hay créditos vigentes" columnas={[
+          { titulo: 'Crédito', valor: (c: any) => c.numero },
+          { titulo: 'Cliente', valor: (c: any) => `#${c.id_cliente}` },
+          { titulo: 'Línea', valor: (c: any) => etiqueta(c.linea) },
+          { titulo: 'Saldo', num: true, valor: (c: any) => pesos(c.saldo_capital) },
+          { titulo: 'Mora', num: true, valor: (c: any) => `${c.dias_mora} d` },
+          { titulo: 'Cuota/ingreso', num: true, valor: (c: any) => `${Math.round(c.relacion_cuota_ingreso * 100)} %` },
+          { titulo: 'Central', valor: (c: any) => `${c.nivel} (${c.puntaje_central})` },
+          { titulo: 'Probabilidad', num: true, valor: (c: any) => <strong>{(c.probabilidad * 100).toFixed(1)} %</strong> },
+          { titulo: 'Riesgo', valor: (c: any) => <Estado tipo={c.segmento === 'bajo' ? 'ok' : c.segmento === 'medio' ? 'alerta' : 'error'}>{etiqueta(c.segmento)}</Estado> },
+          { titulo: 'Factor principal', valor: (c: any) => FACTOR[c.factor_principal] ?? c.factor_principal },
+        ]} />
+      </Tarjeta>
+      {k && (
+        <Tarjeta titulo="Coeficientes del modelo" detalle="p = 1 / (1 + e^−z). En el prototipo son fijos; en producción se entrenan con el histórico de cartera del Data Lake">
+          <dl className="lista-datos">
+            <dt>Intercepto</dt><dd>{k.intercepto}</dd>
+            <dt>Por cada 30 días de mora</dt><dd>+{k.meses_mora}</dd>
+            <dt>Cuota / ingresos</dt><dd>+{k.relacion_cuota_ingreso} × relación</dd>
+            <dt>Por cuota vencida</dt><dd>+{k.cuotas_vencidas}</dd>
+            <dt>Calificación de la central</dt><dd>{Object.entries(k.calificacion).map(([n, v]) => `${n}: +${v}`).join(' · ')}</dd>
+            <dt>Segmentos</dt><dd>bajo &lt; 10 % · medio &lt; 30 % · alto ≥ 30 %</dd>
+          </dl>
+        </Tarjeta>
+      )}
     </div>
   );
 }

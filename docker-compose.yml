@@ -19,6 +19,7 @@ x-microservicio: &microservicio
     URL_OPERACIONES: http://operaciones:4005
     URL_GESTION_FINANCIERA: http://gestion-financiera:4006
     URL_RIESGOS: http://riesgos:4007
+    URL_INGENIERIA_DATOS: http://ingenieria-datos:4008
 
 services:
   postgres:
@@ -57,6 +58,9 @@ services:
   riesgos:
     <<: *microservicio
     environment: { <<: *entorno, SERVICIOS: riesgos }
+  ingenieria-datos:
+    <<: *microservicio
+    environment: { <<: *entorno, SERVICIOS: ingenieria-datos }
 
   gateway:
     <<: *microservicio

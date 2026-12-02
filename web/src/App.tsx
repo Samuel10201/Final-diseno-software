@@ -30,7 +30,7 @@ const VISTAS: Vista[] = [
   { id: 'riesgos', titulo: 'Riesgos', dominio: 'Riesgos', casos: 'UC-013', roles: ['oficial_riesgos', 'gerente'], componente: (u) => <Riesgos usuario={u} /> },
   { id: 'auditoria', titulo: 'Auditoría y trazabilidad', dominio: 'Seguridad y auditoría', casos: 'UC-019', roles: ['auditor', 'oficial_seguridad'], componente: (u) => <Auditoria usuario={u} /> },
   { id: 'usuarios', titulo: 'Identidades y accesos', dominio: 'Seguridad y auditoría', casos: 'UC-015', roles: ['oficial_seguridad', 'admin_ti'], componente: (u) => <Usuarios usuario={u} /> },
-  { id: 'tablero', titulo: 'Tablero BI', dominio: 'BI y analítica', casos: 'UC-018', roles: ['gerente', 'director_fin', 'oficial_riesgos', 'admin_ti'], componente: () => <Tablero /> },
+  { id: 'tablero', titulo: 'Tablero BI', dominio: 'BI y analítica · Ingeniería de datos', casos: 'UC-018', roles: ['gerente', 'director_fin', 'oficial_riesgos', 'admin_ti'], componente: () => <Tablero /> },
   { id: 'plataforma', titulo: 'Plataforma cloud', dominio: 'Infraestructura · Canales', casos: 'UC-016, UC-017, UC-020', roles: ['admin_ti'], componente: () => <Plataforma /> },
 ];
 

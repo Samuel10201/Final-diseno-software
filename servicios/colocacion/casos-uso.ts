@@ -1,7 +1,7 @@
 // Casos de uso de Colocación (Core Banking): UC-006 Solicitar crédito · UC-007 Evaluar y aprobar crédito ·
 // UC-008 Desembolsar crédito · UC-009 Administrar cuotas y amortizaciones · UC-011 Gestionar cartera y cobranza.
 import type { Actor } from '../compartido/http.ts';
-import { ErrorNegocio, exigirRol, exigirTitular } from '../compartido/http.ts';
+import { ACTOR_SISTEMA, ErrorNegocio, exigirRol, exigirTitular } from '../compartido/http.ts';
 import type { CuotaPlan } from './dominio.ts';
 import {
   LINEAS, accionCobranza, calificacionCartera, cuotaFija, recomendar, tablaAmortizacion, validarSolicitud, verificarAtribucion,
@@ -149,7 +149,7 @@ export function crearCasosColocacion(dep: { repo: RepositorioColocacion; ext: Ex
       const r = await ext.transaccion(actor, { tipo: 'desembolso', valor: c.monto, id_cuenta_destino: idCuenta, detalle: { id_credito: id } });
       const plan = tablaAmortizacion(c.monto, c.tasa_ea, c.plazo_meses, fecha);
       await repo.registrarDesembolso(id, idCuenta, c.monto, r.transaccion.id_transaccion, plan, fecha);
-      await publicar('credito.desembolsado', { id_credito: id, id_cliente: c.id_cliente, monto: c.monto, id_transaccion: r.transaccion.id_transaccion }, actor);
+      await publicar('credito.desembolsado', { id_credito: id, id_cliente: c.id_cliente, linea: c.linea, monto: c.monto, id_transaccion: r.transaccion.id_transaccion }, actor);
       return { credito: await buscarCredito(id), cuotas: await repo.cuotas(id) };
     },
 
@@ -199,6 +199,22 @@ export function crearCasosColocacion(dep: { repo: RepositorioColocacion; ext: Ex
         resumen[f.calificacion].saldo += f.saldo_capital;
       }
       return { creditos: filas.sort((a, b) => b.dias_mora - a.dias_mora), resumen };
+    },
+
+    /** Interno (lo pide Ingeniería de datos): variables de cada crédito vigente para el modelo de impago. */
+    async datosModelo() {
+      const { creditos } = await this.cartera(ACTOR_SISTEMA);
+      const filas = [];
+      for (const c of creditos) {
+        const s = await repo.solicitud(c.id_solicitud);
+        const proxima = (await repo.cuotas(c.id_credito)).find((q) => q.estado === 'pendiente');
+        filas.push({
+          id_credito: c.id_credito, numero: c.numero, id_cliente: c.id_cliente, linea: c.linea, saldo_capital: c.saldo_capital,
+          dias_mora: c.dias_mora, cuotas_vencidas: c.cuotas_vencidas, ingresos_mensuales: s?.ingresos_mensuales ?? 0,
+          cuota: proxima ? proxima.capital + proxima.interes : 0,
+        });
+      }
+      return filas;
     },
 
     /** UC-011: recordatorio de pago a cada cliente con cuotas vencidas (lo envía Clientes por SMS). */

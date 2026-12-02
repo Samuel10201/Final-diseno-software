@@ -39,6 +39,7 @@ export async function iniciar(): Promise<void> {
   app.post('/creditos/:id/pagos', async (c) =>
     c.json(await casos.pagarCuota(actorDe(c), id(c.req.param('id')), Number((await cuerpo(c)).id_cuenta_origen)), 201));
   app.get('/cartera', async (c) => c.json(await casos.cartera(actorDe(c))));
+  app.get('/interno/cartera-modelo', async (c) => c.json(await casos.datosModelo()));
   app.post('/cobranza/recordatorios', async (c) => c.json(await casos.enviarRecordatorios(actorDe(c)), 201));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
 

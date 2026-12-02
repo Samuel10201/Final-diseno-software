@@ -10,6 +10,8 @@ export const PUERTOS = {
   operaciones: 4005,
   'gestion-financiera': 4006,
   riesgos: 4007,
+  // Servicio de ingeniería de datos (Data Lake, Data Warehouse, modelos predictivos): adaptador de salida del diseño.
+  'ingenieria-datos': 4008,
 } as const;
 
 export type NombreServicio = keyof typeof PUERTOS;
