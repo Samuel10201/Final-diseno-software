@@ -69,7 +69,7 @@ export async function migrar(bd: Bd, sql: string): Promise<void> {
  * u otra forma de los documentos), al arrancar se borran los esquemas de los servicios y se vuelven a crear
  * con los datos de demostración. Subir este número solo cuando un cambio no sea compatible con los datos.
  */
-export const VERSION_DATOS = 2;
+export const VERSION_DATOS = 3;
 const ESQUEMAS = 'bus, seguridad, clientes, captacion, colocacion, operaciones, finanzas, riesgos, almacen, dw';
 
 export async function asegurarVersionDatos(): Promise<void> {
