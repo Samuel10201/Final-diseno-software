@@ -4,8 +4,8 @@
 import type { Actor } from '../compartido/http.ts';
 import { ErrorNegocio, exigirInterno, exigirRol } from '../compartido/http.ts';
 import type { Bd } from '../compartido/bd.ts';
-import type { SolicitudTransaccion } from './dominio.ts';
-import { REGLAS, canalDe, validarSolicitud } from './dominio.ts';
+import type { Canal, SolicitudTransaccion } from './dominio.ts';
+import { REGLAS, canalDe, validarCanal, validarSolicitud } from './dominio.ts';
 
 export type Transaccion = {
   id_transaccion: number; tipo: string; canal: string; valor: number;
@@ -21,6 +21,9 @@ export interface RepositorioOperaciones {
   registrarPagoRecaudo(idTx: number, idConvenio: number, referencia: string, tx?: Bd): Promise<void>;
   convenio(id: number): Promise<{ id_convenio: number; empresa: string; codigo: string } | null>;
   convenios(): Promise<unknown[]>;
+  canal(codigo: string): Promise<Canal | null>;
+  canales(): Promise<Canal[]>;
+  configurarCanal(codigo: string, activo: boolean, tope: number, idUsuario: number): Promise<Canal | null>;
   obtener(id: number): Promise<Transaccion | null>;
   listar(filtro: { id_cuenta?: number; limite: number }): Promise<Transaccion[]>;
   aplicadasDelDia(fecha: string): Promise<Transaccion[]>;
@@ -57,7 +60,9 @@ export function crearCasosOperaciones(dep: {
       if (regla.interna) exigirInterno(actor);
       else exigirRol(actor, ...regla.roles);
       const canal = canalDe(actor);
-      validarSolicitud(s, canal);
+      const config = canal === 'sistema' ? null : await repo.canal(canal);
+      if (canal !== 'sistema' && !config) throw new ErrorNegocio(`El canal ${canal} no está configurado`, 500);
+      validarSolicitud(s, config);
       let convenio = null;
       if (s.tipo === 'pago_recaudo') {
         convenio = await repo.convenio(Number(s.id_convenio));
@@ -134,6 +139,18 @@ export function crearCasosOperaciones(dep: {
     },
 
     convenios: () => repo.convenios(),
+
+    canales: () => repo.canales(),
+
+    /** UC-020: el administrador de canales activa o suspende un canal y fija su tope. */
+    async configurarCanal(actor: Actor, codigo: string, d: { activo?: unknown; tope_transaccion?: unknown }) {
+      exigirRol(actor, 'admin_ti');
+      const v = validarCanal(d);
+      const canal = await repo.configurarCanal(codigo, v.activo, v.tope, actor.id_usuario);
+      if (!canal) throw new ErrorNegocio(`No existe el canal ${codigo}`, 404);
+      await publicar('canal.actualizado', { canal: codigo, activo: v.activo, tope_transaccion: v.tope }, actor);
+      return canal;
+    },
 
     /** Cruza las transacciones aplicadas del día contra los asientos contables. */
     async conciliar(actor: Actor, fecha: string) {

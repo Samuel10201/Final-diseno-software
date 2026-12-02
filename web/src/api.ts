@@ -11,6 +11,11 @@ export type Usuario = {
 };
 
 const CLAVE = 'erp-sesion';
+const CLAVE_CANAL = 'erp-canal';
+
+/** Canal desde el que opera el cliente: portal web, app móvil o portal empresarial. */
+export const canalActual = () => sessionStorage.getItem(CLAVE_CANAL) ?? 'web';
+export const elegirCanal = (canal: string) => sessionStorage.setItem(CLAVE_CANAL, canal);
 
 export function sesionGuardada(): { token: string; usuario: Usuario } | null {
   try {
@@ -41,7 +46,7 @@ export async function api<T = any>(ruta: string, metodo = 'GET', cuerpo?: unknow
       method: metodo,
       headers: {
         'content-type': 'application/json',
-        'x-canal': 'web',
+        'x-canal': canalActual(),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),

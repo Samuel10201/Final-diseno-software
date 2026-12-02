@@ -25,6 +25,8 @@ export async function iniciar(): Promise<void> {
   })));
   app.get('/transacciones/:id', async (c) => c.json(await casos.consultar(actorDe(c), Number(c.req.param('id')))));
   app.get('/convenios', async (c) => c.json(await casos.convenios()));
+  app.get('/canales', async (c) => c.json(await casos.canales()));
+  app.put('/canales/:codigo', async (c) => c.json(await casos.configurarCanal(actorDe(c), c.req.param('codigo'), await cuerpo(c))));
   app.post('/conciliaciones', async (c) => c.json(await casos.conciliar(actorDe(c), (await cuerpo(c)).fecha), 201));
   app.get('/conciliaciones', async (c) => c.json(await casos.conciliaciones(actorDe(c))));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));

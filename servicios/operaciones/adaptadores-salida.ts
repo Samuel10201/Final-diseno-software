@@ -3,6 +3,7 @@
 import type { Bd } from '../compartido/bd.ts';
 import { llamar } from '../compartido/http.ts';
 import type { RepositorioOperaciones, ServicioCaptacion, ServicioContabilidad } from './casos-uso.ts';
+import { CANALES_INICIALES } from './dominio.ts';
 
 export const DDL = `
 CREATE SCHEMA IF NOT EXISTS operaciones;
@@ -46,6 +47,17 @@ CREATE TABLE IF NOT EXISTS operaciones.detalle_conciliacion (
 INSERT INTO operaciones.convenio_recaudo (empresa, codigo) VALUES
   ('Energía Costa S.A. E.S.P.', 'ENE-001'), ('Acueducto Metropolitano', 'ACU-002'),
   ('Gas Natural Hogar', 'GAS-003'), ('Universidad privada - matrículas', 'EDU-004'), ('Impuesto predial distrital', 'IMP-005')
+ON CONFLICT (codigo) DO NOTHING;
+CREATE TABLE IF NOT EXISTS operaciones.canal (
+  codigo VARCHAR(15) PRIMARY KEY,
+  nombre VARCHAR(60) NOT NULL,
+  activo BOOLEAN NOT NULL DEFAULT true,
+  tope_transaccion NUMERIC(18,2) NOT NULL,
+  actualizado_por INT,
+  fecha_actualizacion TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO operaciones.canal (codigo, nombre, tope_transaccion) VALUES
+  ${CANALES_INICIALES.map(([c, n, t]) => `('${c}', '${n}', ${t})`).join(', ')}
 ON CONFLICT (codigo) DO NOTHING;`;
 
 export function crearRepositorio(bd: Bd): RepositorioOperaciones {
@@ -63,6 +75,11 @@ export function crearRepositorio(bd: Bd): RepositorioOperaciones {
     },
     convenio: (id) => bd.uno('SELECT * FROM operaciones.convenio_recaudo WHERE id_convenio = $1', [id]),
     convenios: () => bd.consulta('SELECT * FROM operaciones.convenio_recaudo ORDER BY id_convenio'),
+    canal: (codigo) => bd.uno('SELECT * FROM operaciones.canal WHERE codigo = $1', [codigo]),
+    canales: () => bd.consulta("SELECT * FROM operaciones.canal ORDER BY array_position(ARRAY['web','app','empresarial','oficina'], codigo::text)"),
+    configurarCanal: (codigo, activo, tope, idUsuario) => bd.uno(
+      `UPDATE operaciones.canal SET activo = $2, tope_transaccion = $3, actualizado_por = $4, fecha_actualizacion = now()
+       WHERE codigo = $1 RETURNING *`, [codigo, activo, tope, idUsuario]),
     obtener: (id) => bd.uno(
       `SELECT t.*, p.referencia, c.empresa AS convenio FROM operaciones.transaccion t
        LEFT JOIN operaciones.pago_recaudo p USING (id_transaccion) LEFT JOIN operaciones.convenio_recaudo c USING (id_convenio)

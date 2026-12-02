@@ -20,10 +20,23 @@ export const REGLAS: Record<TipoTransaccion, Regla> = {
   abono_intereses: { origen: false, destino: true, roles: [], interna: true, nombre: 'Abono de intereses' },
 };
 
-/** Tope por transacción según el canal (control de riesgo operacional). */
-export const TOPE_POR_CANAL: Record<string, number> = {
-  web: 20_000_000, app: 10_000_000, oficina: 50_000_000, sistema: Number.POSITIVE_INFINITY,
-};
+/** Canal de atención (UC-020): el administrador lo activa o lo suspende y fija su tope por transacción. */
+export type Canal = { codigo: string; nombre: string; activo: boolean; tope_transaccion: number; actualizado_por: number | null; fecha_actualizacion: string };
+
+export const CANALES_INICIALES: [string, string, number][] = [
+  ['web', 'Portal web', 20_000_000],
+  ['app', 'App móvil', 10_000_000],
+  ['empresarial', 'Portal empresarial', 200_000_000],
+  ['oficina', 'Oficinas (5 ciudades)', 50_000_000],
+];
+
+/** Valida el cambio de configuración de un canal. */
+export function validarCanal(d: { activo?: unknown; tope_transaccion?: unknown }): { activo: boolean; tope: number } {
+  if (typeof d.activo !== 'boolean') throw new ErrorNegocio('Indique si el canal queda activo (true o false)');
+  const tope = Number(d.tope_transaccion);
+  if (!(tope >= 1_000) || !Number.isFinite(tope)) throw new ErrorNegocio('El tope por transacción debe ser de al menos $1.000');
+  return { activo: d.activo, tope: Math.round(tope) };
+}
 
 export type SolicitudTransaccion = {
   tipo: TipoTransaccion;
@@ -38,10 +51,11 @@ export type SolicitudTransaccion = {
 export function canalDe(actor: Actor): string {
   if (actor.via) return 'sistema';
   if (actor.rol === 'cajero') return 'oficina';
-  return actor.canal === 'app' ? 'app' : 'web';
+  return ['app', 'empresarial'].includes(actor.canal) ? actor.canal : 'web';
 }
 
-export function validarSolicitud(s: SolicitudTransaccion, canal: string): Regla {
+/** El canal "sistema" (llamadas entre microservicios) no tiene configuración ni tope. */
+export function validarSolicitud(s: SolicitudTransaccion, canal: Canal | null): Regla {
   const regla = REGLAS[s.tipo];
   if (!regla) throw new ErrorNegocio(`Tipo de transacción desconocido: ${s.tipo}`);
   const valor = Number(s.valor);
@@ -52,8 +66,10 @@ export function validarSolicitud(s: SolicitudTransaccion, canal: string): Regla 
   if (regla.origen && regla.destino && Number(s.id_cuenta_origen) === Number(s.id_cuenta_destino)) {
     throw new ErrorNegocio('La cuenta de origen y la de destino deben ser distintas');
   }
-  const tope = TOPE_POR_CANAL[canal] ?? 0;
-  if (valor > tope) throw new ErrorNegocio(`El canal ${canal} admite hasta $${tope.toLocaleString('es-CO')} por transacción`, 422);
+  if (canal && !canal.activo) throw new ErrorNegocio(`El canal ${canal.nombre} está fuera de servicio`, 503);
+  if (canal && valor > canal.tope_transaccion) {
+    throw new ErrorNegocio(`El canal ${canal.nombre} admite hasta $${canal.tope_transaccion.toLocaleString('es-CO')} por transacción`, 422);
+  }
   if (s.tipo === 'pago_recaudo' && (!s.id_convenio || !s.referencia?.trim())) {
     throw new ErrorNegocio('El pago de recaudo necesita el convenio y la referencia de pago');
   }

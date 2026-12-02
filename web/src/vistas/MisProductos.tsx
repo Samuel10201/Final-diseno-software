@@ -1,6 +1,6 @@
 // Canal del cliente (portal web / portal empresarial).
 import { useState } from 'react';
-import { api, useAccion, useCarga } from '../api.ts';
+import { api, canalActual, elegirCanal, useAccion, useCarga } from '../api.ts';
 import type { Usuario } from '../api.ts';
 import { Aviso, Campo, Cifra, EstadoDe, Pestanas, Tabla, Tarjeta, etiqueta, fecha, fechaHora, pesos } from '../ui.tsx';
 
@@ -8,6 +8,8 @@ type Cuenta = { id_cuenta: number; numero: string; tipo: string; saldo: number; 
 
 export default function MisProductos({ usuario }: { usuario: Usuario }) {
   const [pestana, setPestana] = useState<'cuentas' | 'mover' | 'cdt' | 'creditos'>('cuentas');
+  const [canal, setCanal] = useState(canalActual());
+  const canales = useCarga<any[]>(() => api('/operaciones/canales'));
   const cuentas = useCarga<Cuenta[]>(() => api('/captacion/cuentas'));
   const cdts = useCarga<any[]>(() => api('/captacion/cdts'));
   const creditos = useCarga<any[]>(() => api('/colocacion/creditos'));
@@ -23,6 +25,19 @@ export default function MisProductos({ usuario }: { usuario: Usuario }) {
         <Cifra titulo="Saldo en cuentas" valor={pesos(total)} detalle={`${cuentas.datos?.length ?? 0} cuentas`} />
         <Cifra titulo="Inversiones en CDT" valor={pesos(totalCdt)} />
         <Cifra titulo="Saldo de créditos" valor={pesos(deuda)} />
+      </div>
+      <div className="acciones" style={{ marginBottom: 12 }}>
+        <span className="tenue">Canal de acceso:</span>
+        <select value={canal} style={{ width: 'auto' }} onChange={(e) => { elegirCanal(e.target.value); setCanal(e.target.value); }}>
+          {(canales.datos ?? []).filter((c) => c.codigo !== 'oficina').map((c) => (
+            <option key={c.codigo} value={c.codigo}>{c.nombre}{c.activo ? '' : ' (fuera de servicio)'}</option>
+          ))}
+        </select>
+        {(() => {
+          const c = (canales.datos ?? []).find((x) => x.codigo === canal);
+          return c && (c.activo ? <span className="tenue">Tope por transacción: {pesos(c.tope_transaccion)}</span>
+            : <span className="estado estado-error"><span aria-hidden="true">✕</span>Canal suspendido por el administrador</span>);
+        })()}
       </div>
       <Pestanas activa={pestana} cambiar={setPestana}
         opciones={[['cuentas', 'Cuentas y movimientos'], ['mover', 'Transferir y pagar'], ['cdt', 'CDT'], ['creditos', 'Créditos']]} />
@@ -112,7 +127,7 @@ function Mover({ cuentas, alTerminar }: { cuentas: Cuenta[]; alTerminar: () => v
 
   return (
     <div className="rejilla">
-      <Tarjeta titulo="Transferir a otra cuenta" detalle="Tope del canal web: $20.000.000 por transacción">
+      <Tarjeta titulo="Transferir a otra cuenta" detalle="El tope depende del canal de acceso elegido arriba">
         <form className="formulario" onSubmit={(e) => { e.preventDefault(); transferir(); }}>
           <Campo etiqueta="Desde">{selectorCuenta(tr.origen, (v) => setTr({ ...tr, origen: v }))}</Campo>
           <Campo etiqueta="Número de la cuenta destino" ayuda="Prueba con 4000000048 (Valentina Gómez)">
