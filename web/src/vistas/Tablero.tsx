@@ -1,7 +1,7 @@
 // Tablero de BI: indicadores de todos los dominios a partir de las estadísticas de cada microservicio.
 import { useState } from 'react';
 import { api, useCarga } from '../api.ts';
-import { Aviso, Barras, Cifra, Estado, Pestanas, Tabla, Tarjeta, etiqueta, fecha, fechaHora, pesos } from '../ui.tsx';
+import { Aviso, Barras, Cifra, Estado, Pestanas, Tabla, Tarjeta, etiqueta, fecha, pesos } from '../ui.tsx';
 
 const millones = (v: number) => `$${(v / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
 
@@ -84,13 +84,12 @@ function Datos() {
         <Tarjeta titulo="Objetos más recientes" detalle="Seleccione uno para ver su contenido">
           <Tabla filas={l?.recientes} seleccion={async (o: any) => setObjeto({ clave: o.clave, contenido: await api(`/ingenieria-datos/data-lake/objeto?clave=${encodeURIComponent(o.clave)}`) })}
             activa={(o: any) => o.clave === objeto?.clave} columnas={[
-              { titulo: 'Clave', valor: (o: any) => <span className="hash">{o.clave}</span> },
+              { titulo: 'Objeto', valor: (o: any) => <span className="hash" title={o.clave}>{o.clave.split('/').slice(-2).join('/').replace('tipo=', '')}</span> },
               { titulo: 'Bytes', num: true, valor: (o: any) => o.bytes },
-              { titulo: 'Fecha', valor: (o: any) => fechaHora(o.fecha) },
             ]} />
-          {objeto && <pre className="detalle" style={{ maxWidth: 'none' }}>{JSON.stringify(objeto.contenido, null, 2)}</pre>}
+          {objeto && <><p className="hash">{objeto.clave}</p><pre className="detalle" style={{ maxWidth: 'none' }}>{JSON.stringify(objeto.contenido, null, 2)}</pre></>}
         </Tarjeta>
-        <Tarjeta titulo="Data Warehouse: transacciones por día y tipo" detalle="hecho_transaccion ⋈ dim_fecha, cargado por ETL incremental desde el bus">
+        <Tarjeta ancho titulo="Data Warehouse: transacciones por día y tipo" detalle="hecho_transaccion ⋈ dim_fecha, cargado por ETL incremental desde el bus">
           <Tabla filas={dw.datos?.transacciones_por_dia} vacio="Sin hechos cargados" columnas={[
             { titulo: 'Fecha', valor: (f: any) => fecha(f.fecha) },
             { titulo: 'Tipo', valor: (f: any) => etiqueta(f.tipo) },
@@ -98,7 +97,7 @@ function Datos() {
             { titulo: 'Valor', num: true, valor: (f: any) => pesos(f.valor) },
           ]} />
         </Tarjeta>
-        <Tarjeta titulo="Data Warehouse: créditos por línea" detalle="hecho_credito: desembolsos y recaudo de cuotas">
+        <Tarjeta ancho titulo="Data Warehouse: créditos por línea" detalle="hecho_credito: desembolsos y recaudo de cuotas">
           <Tabla filas={dw.datos?.creditos_por_linea} vacio="Sin créditos cargados" columnas={[
             { titulo: 'Línea', valor: (f: any) => etiqueta(f.linea) },
             { titulo: 'Créditos', num: true, valor: (f: any) => f.creditos },

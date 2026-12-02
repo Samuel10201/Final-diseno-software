@@ -8,14 +8,17 @@ const CORRESPONDENCIA: [string, string, string][] = [
   ['Seguridad perimetral', 'CloudFront + WAF + Shield', 'Límite de peticiones por IP y cabeceras de seguridad en el gateway; HTTPS del proveedor de despliegue'],
   ['API Management', 'Amazon API Gateway', 'Gateway Hono: autentica, enruta /api/<servicio> y bloquea las rutas /interno'],
   ['Identidad', 'Cognito (OIDC / JWT + MFA)', 'Seguridad y auditoría: clave + código de un solo uso (MFA) y JWT HS256; RBAC por rol en cada servicio'],
-  ['Microservicios', 'Contenedores en EKS', '7 servicios Node.js independientes; un contenedor por servicio en docker-compose'],
+  ['Microservicios', 'Contenedores en EKS', '7 microservicios de dominio + servicio de ingeniería de datos (Node.js); un contenedor por servicio en docker-compose'],
   ['Comunicación síncrona', 'REST / JSON + JWT', 'REST/JSON entre servicios con secreto interno y el actor en cabeceras'],
   ['Comunicación asíncrona', 'Amazon MSK (Kafka)', 'Bus de eventos con log ordenado, offset por grupo consumidor y patrón outbox'],
   ['Bases relacionales', 'Aurora PostgreSQL por microservicio', 'PostgreSQL con un esquema propio por servicio; sin FK entre servicios'],
   ['Bases NoSQL', 'DynamoDB (Riesgos, Auditoría)', 'Colecciones clave de partición + clave de orden (pk/sk) sobre JSONB'],
   ['Caché', 'ElastiCache Redis', 'Caché de saldos con vencimiento en Captación'],
-  ['Almacenamiento de objetos', 'S3 (expedientes)', 'Ruta s3:// del documento en el expediente digital'],
-  ['Observabilidad', 'CloudWatch / SIEM', 'Salud y latencia de cada servicio (esta vista) y registro de auditoría encadenado'],
+  ['Almacenamiento de objetos', 'S3 (expedientes, respaldos, Data Lake)', 'Esquema almacen con buckets erp-respaldos y erp-data-lake; ruta s3:// en el expediente digital'],
+  ['Respaldo', 'Snapshots de Aurora y DynamoDB', 'Cada microservicio exporta y restaura su esquema (UC-017)'],
+  ['Notificaciones', 'Amazon SNS (SMS) y SES (correo)', 'Clientes registra los SMS y correos simulados; el cliente los ve en el portal'],
+  ['Ingeniería de datos', 'Data Lake (S3), Data Warehouse (Redshift), modelos (SageMaker)', 'Ingesta cruda desde el bus, ETL a esquema estrella dw y modelo logístico de impago (UC-018)'],
+  ['Observabilidad', 'CloudWatch / SIEM', 'Salud, peticiones, errores y latencia por servicio, lag del bus (esta vista) y auditoría encadenada con IP'],
 ];
 
 export default function Plataforma() {
