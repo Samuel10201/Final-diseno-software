@@ -1,6 +1,8 @@
 // Microservicio Colocación (Core Banking): composición y adaptador de entrada HTTP.
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
+import { crearAlmacen } from '../compartido/almacen.ts';
+import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
 import { DDL, crearRepositorio, externos } from './adaptadores-salida.ts';
 import { crearCasosColocacion } from './casos-uso.ts';
@@ -10,7 +12,9 @@ const NOMBRE = 'colocacion';
 export async function iniciar(): Promise<void> {
   const bd = crearBd(NOMBRE);
   const bus = crearBus(bd, NOMBRE);
+  const almacen = crearAlmacen(bd);
   await bus.preparar();
+  await almacen.preparar();
   await migrar(bd, DDL);
   const casos = crearCasosColocacion({ repo: crearRepositorio(bd), ext: externos, publicar: (t, d, a) => bus.publicar(t, d, a) });
 
@@ -37,6 +41,8 @@ export async function iniciar(): Promise<void> {
   app.get('/cartera', async (c) => c.json(await casos.cartera(actorDe(c))));
   app.post('/cobranza/recordatorios', async (c) => c.json(await casos.enviarRecordatorios(actorDe(c)), 201));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
+
+  registrarRespaldo(app, bd, almacen, 'colocacion');
 
   iniciarServidor(app, NOMBRE);
 }

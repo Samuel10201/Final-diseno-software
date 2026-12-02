@@ -1,6 +1,8 @@
 // Microservicio Riesgos (ERP corporativo): composición, consumidores de eventos y HTTP.
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
+import { crearAlmacen } from '../compartido/almacen.ts';
+import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
 import { crearAdaptadores } from './adaptadores-salida.ts';
 import { crearCasosRiesgos } from './casos-uso.ts';
@@ -11,7 +13,9 @@ export async function iniciar(): Promise<void> {
   const bd = crearBd(NOMBRE);
   const bus = crearBus(bd, NOMBRE);
   const ad = crearAdaptadores(bd);
+  const almacen = crearAlmacen(bd);
   await bus.preparar();
+  await almacen.preparar();
   await migrar(bd, ad.ddl);
   const casos = crearCasosRiesgos({ repo: ad.repo, clientes: ad.clientes, publicar: (t, d, a) => bus.publicar(t, d, a) });
 
@@ -27,6 +31,8 @@ export async function iniciar(): Promise<void> {
   app.get('/interno/calificacion/:cliente', async (c) => c.json(await casos.calificar(Number(c.req.param('cliente')))));
   app.get('/interno/alertas/transaccion/:id', async (c) => c.json(await casos.alertasDeTransaccion(Number(c.req.param('id')))));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
+
+  registrarRespaldo(app, bd, almacen, 'riesgos');
 
   iniciarServidor(app, NOMBRE);
 }

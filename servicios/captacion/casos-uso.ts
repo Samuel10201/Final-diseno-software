@@ -41,6 +41,7 @@ export interface CacheSaldos {
   obtener(idCuenta: number): number | undefined;
   guardar(idCuenta: number, saldo: number): void;
   invalidar(idCuenta: number): void;
+  limpiar(): void;
 }
 export interface ServicioClientes {
   habilitacion(idCliente: number): Promise<{ habilitado: boolean; ciudad: string; motivo: string | null }>;

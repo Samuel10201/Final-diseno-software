@@ -1,9 +1,12 @@
 // Microservicio Seguridad y auditoría: composición (adaptadores -> casos de uso -> HTTP y bus).
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
+import { crearAlmacen } from '../compartido/almacen.ts';
+import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
 import type { Rol } from '../compartido/http.ts';
-import { crearAdaptadores } from './adaptadores-salida.ts';
+import { crearAdaptadores, crearAdaptadoresPlataforma } from './adaptadores-salida.ts';
+import { crearCasosPlataforma } from './casos-plataforma.ts';
 import { crearCasosSeguridad } from './casos-uso.ts';
 import { nuevoUsuario } from './dominio.ts';
 
@@ -27,10 +30,13 @@ export async function iniciar(): Promise<void> {
   const bd = crearBd(NOMBRE);
   const bus = crearBus(bd, NOMBRE);
   const ad = crearAdaptadores(bd);
+  const almacen = crearAlmacen(bd);
   await bus.preparar();
+  await almacen.preparar();
   await migrar(bd, ad.ddl);
 
   const casos = crearCasosSeguridad({ ...ad, publicar: (t, d, a) => bus.publicar(t, d, a) });
+  const plataforma = crearCasosPlataforma({ ...crearAdaptadoresPlataforma(bd, almacen), publicar: (t, d, a) => bus.publicar(t, d, a) });
 
   if ((await ad.contarUsuarios()) === 0) {
     for (const [i, [login, nombre, rol, oficina, ciudad, atribucion]] of PERSONAL.entries()) {
@@ -62,6 +68,14 @@ export async function iniciar(): Promise<void> {
     recurso: c.req.query('recurso'), usuario: c.req.query('usuario'), limite: Number(c.req.query('limite') ?? 200),
   })));
   app.get('/auditoria/verificar', async (c) => c.json(await casos.verificarIntegridad(actorDe(c))));
+
+  app.get('/respaldos', async (c) => c.json(await plataforma.respaldos(actorDe(c))));
+  app.post('/respaldos', async (c) => c.json(await plataforma.respaldar(actorDe(c)), 201));
+  app.post('/respaldos/:id/restauracion', async (c) => c.json(await plataforma.restaurar(actorDe(c), c.req.param('id'))));
+  app.get('/plataforma/bus', async (c) => c.json(await plataforma.estadoBus(actorDe(c))));
+
+  // El registro de auditoría se respalda pero no se restaura: es inmutable y solo crece.
+  registrarRespaldo(app, bd, almacen, 'seguridad', { noRestaurar: ['registro_auditoria'] });
 
   iniciarServidor(app, NOMBRE);
 }

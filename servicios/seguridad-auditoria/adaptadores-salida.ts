@@ -5,6 +5,12 @@ import type { Bd } from '../compartido/bd.ts';
 import { crearColeccion } from '../compartido/documentos.ts';
 import type { EmisorTokens, RepositorioAuditoria, RepositorioDesafios, RepositorioUsuarios } from './casos-uso.ts';
 import type { DesafioMfa, RegistroAuditoria, Usuario } from './dominio.ts';
+import type { Almacen } from '../compartido/almacen.ts';
+import { BUCKET_RESPALDOS } from '../compartido/respaldo.ts';
+import { llamar } from '../compartido/http.ts';
+import { NOMBRES_SERVICIOS } from '../compartido/servicios.ts';
+import type { NombreServicio } from '../compartido/servicios.ts';
+import type { Manifiesto, Manifiestos, Microservicios, MonitorBus } from './casos-plataforma.ts';
 
 export const ESQUEMA = 'seguridad';
 
@@ -55,4 +61,34 @@ export function crearAdaptadores(bd: Bd) {
   };
 
   return { ddl, usuarios, desafios, auditoria, tokens, contarUsuarios: () => usuario.contar() };
+}
+
+// ---------------------------------------------------------------- plataforma (UC-016 / UC-017)
+export function crearAdaptadoresPlataforma(bd: Bd, almacen: Almacen) {
+  const servicios: Microservicios = {
+    nombres: () => NOMBRES_SERVICIOS,
+    respaldar: async (s, id, actor) =>
+      ({ ...(await llamar(s as NombreServicio, `/interno/respaldos/${id}`, { metodo: 'POST', actor, via: 'seguridad-auditoria' })), servicio: s }),
+    restaurar: async (s, id, actor) =>
+      ({ ...(await llamar(s as NombreServicio, `/interno/restauraciones/${id}`, { metodo: 'POST', actor, via: 'seguridad-auditoria' })), servicio: s }),
+  };
+  // El manifiesto de cada respaldo queda junto a sus copias, en el bucket de respaldos (no se restaura con ellas).
+  const manifiestos: Manifiestos = {
+    guardar: async (m) => {
+      await almacen.poner(BUCKET_RESPALDOS, `${m.id}/manifiesto.json`, m);
+    },
+    obtener: (id) => almacen.obtener<Manifiesto>(BUCKET_RESPALDOS, `${id}/manifiesto.json`),
+    listar: async () => {
+      const claves = (await almacen.listar(BUCKET_RESPALDOS)).filter((o) => o.clave.endsWith('/manifiesto.json'));
+      const lista = await Promise.all(claves.map((o) => almacen.obtener<Manifiesto>(BUCKET_RESPALDOS, o.clave)));
+      return lista.filter((m): m is Manifiesto => !!m);
+    },
+  };
+  const bus: MonitorBus = {
+    consumidores: () => bd.consulta(
+      `SELECT o.grupo, o.ultimo_id, GREATEST((SELECT COALESCE(max(id), 0) FROM bus.evento) - o.ultimo_id, 0)::int AS pendientes
+       FROM bus.offset_consumidor o ORDER BY o.grupo`),
+    ultimoEvento: async () => (await bd.uno<{ id: number }>('SELECT COALESCE(max(id), 0)::int AS id FROM bus.evento'))!.id,
+  };
+  return { servicios, manifiestos, bus };
 }

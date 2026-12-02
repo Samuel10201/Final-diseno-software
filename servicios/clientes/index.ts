@@ -1,6 +1,8 @@
 // Microservicio Clientes (CRM): composición y adaptador de entrada HTTP.
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
+import { crearAlmacen } from '../compartido/almacen.ts';
+import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
 import { DDL, crearEnviador, crearRepositorio } from './adaptadores-salida.ts';
 import { EVENTOS_NOTIFICADOS } from './dominio.ts';
@@ -11,7 +13,9 @@ const NOMBRE = 'clientes';
 export async function iniciar(): Promise<void> {
   const bd = crearBd(NOMBRE);
   const bus = crearBus(bd, NOMBRE);
+  const almacen = crearAlmacen(bd);
   await bus.preparar();
+  await almacen.preparar();
   await migrar(bd, DDL);
   const casos = crearCasosClientes({ repo: crearRepositorio(bd), enviador: crearEnviador(bd), publicar: (t, d, a) => bus.publicar(t, d, a) });
 
@@ -32,6 +36,8 @@ export async function iniciar(): Promise<void> {
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
   app.get('/notificaciones', async (c) => c.json(await casos.notificaciones(actorDe(c), Number(c.req.query('id_cliente') ?? 0))));
   app.patch('/notificaciones/:id', async (c) => c.json(await casos.marcarLeida(actorDe(c), id(c.req.param('id')))));
+
+  registrarRespaldo(app, bd, almacen, 'clientes');
 
   iniciarServidor(app, NOMBRE);
 }

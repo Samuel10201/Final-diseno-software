@@ -146,6 +146,9 @@ export function crearCacheSaldos(ttlMs = 30_000): CacheSaldos {
     invalidar(id) {
       datos.delete(id);
     },
+    limpiar() {
+      datos.clear();
+    },
   };
 }
 

@@ -61,16 +61,29 @@ function crearLimitador(maximo: number) {
   };
 }
 
+/** Métricas por microservicio desde que arrancó el gateway (en el diseño: CloudWatch). */
+const metricas = new Map<string, { peticiones: number; errores: number; ms_total: number }>();
+function medir(servicio: string, estado: number, ms: number): void {
+  const m = metricas.get(servicio) ?? { peticiones: 0, errores: 0, ms_total: 0 };
+  m.peticiones += 1;
+  if (estado >= 500) m.errores += 1;
+  m.ms_total += ms;
+  metricas.set(servicio, m);
+}
+
 /** Reenvía la petición al microservicio con el secreto interno y el actor (nunca las cabeceras del cliente). */
 async function reenviar(c: Context, servicio: NombreServicio, ruta: string, actor: Actor | null): Promise<Response> {
   const url = urlServicio(servicio) + ruta + new URL(c.req.url).search;
   const cabeceras: Record<string, string> = { 'x-interno': SECRETO_INTERNO, 'content-type': 'application/json', 'x-ip': ipDe(c) };
   if (actor) Object.assign(cabeceras, cabecerasActor(actor));
   const conCuerpo = !['GET', 'HEAD'].includes(c.req.method);
+  const inicio = performance.now();
   try {
     const r = await fetch(url, { method: c.req.method, headers: cabeceras, body: conCuerpo ? await c.req.text() : undefined });
+    medir(servicio, r.status, performance.now() - inicio);
     return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'application/json' } });
   } catch {
+    medir(servicio, 503, performance.now() - inicio);
     return c.json({ error: `El microservicio ${servicio} no está disponible` }, 503);
   }
 }
@@ -123,6 +136,14 @@ export function crearGateway() {
       }
     }));
     return c.json(resultados);
+  });
+
+  app.get('/api/plataforma/metricas', (c) => {
+    if (!permitido(c, 'admin_ti')) return c.json({ error: 'Sin permiso' }, 403);
+    return c.json(NOMBRES_SERVICIOS.map((s) => {
+      const m = metricas.get(s) ?? { peticiones: 0, errores: 0, ms_total: 0 };
+      return { servicio: s, peticiones: m.peticiones, errores: m.errores, latencia_promedio_ms: m.peticiones ? Math.round(m.ms_total / m.peticiones) : null };
+    }));
   });
 
   // Trazabilidad de una operación: registrada, validada, contabilizada y auditada (resultado del caso principal).

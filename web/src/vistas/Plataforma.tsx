@@ -20,21 +20,38 @@ const CORRESPONDENCIA: [string, string, string][] = [
 
 export default function Plataforma() {
   const salud = useCarga<any[]>(() => api('/plataforma/salud'));
+  const metricas = useCarga<any[]>(() => api('/plataforma/metricas'));
+  const bus = useCarga<any>(() => api('/seguridad-auditoria/plataforma/bus'));
   useEffect(() => {
-    const t = setInterval(salud.recargar, 10_000);
+    const t = setInterval(() => { salud.recargar(); metricas.recargar(); bus.recargar(); }, 10_000);
     return () => clearInterval(t);
-  }, [salud.recargar]);
+  }, [salud.recargar, metricas.recargar, bus.recargar]);
+  const m = new Map((metricas.datos ?? []).map((x) => [x.servicio, x]));
 
   return (
     <div className="columna">
-      <Tarjeta titulo="Salud de los microservicios" detalle="Se consulta /salud de cada servicio cada 10 segundos" accion={<button onClick={salud.recargar}>Actualizar</button>}>
+      <Tarjeta titulo="Salud y métricas de los microservicios" detalle="Salud por /salud cada 10 segundos; peticiones, errores y latencia medidos en el API Gateway desde su arranque"
+        accion={<button onClick={() => { salud.recargar(); metricas.recargar(); }}>Actualizar</button>}>
         <Aviso mensaje={salud.error} />
         <Tabla filas={salud.datos} columnas={[
           { titulo: 'Microservicio', valor: (s: any) => s.servicio },
           { titulo: 'Estado', valor: (s: any) => <EstadoDe valor={s.estado} /> },
-          { titulo: 'Latencia', num: true, valor: (s: any) => (s.latencia_ms === null ? '—' : `${s.latencia_ms} ms`) },
+          { titulo: 'Latencia /salud', num: true, valor: (s: any) => (s.latencia_ms === null ? '—' : `${s.latencia_ms} ms`) },
+          { titulo: 'Peticiones', num: true, valor: (s: any) => m.get(s.servicio)?.peticiones ?? 0 },
+          { titulo: 'Errores 5xx', num: true, valor: (s: any) => m.get(s.servicio)?.errores ?? 0 },
+          { titulo: 'Latencia promedio', num: true, valor: (s: any) => (m.get(s.servicio)?.latencia_promedio_ms ?? null) === null ? '—' : `${m.get(s.servicio).latencia_promedio_ms} ms` },
         ]} />
       </Tarjeta>
+      <Tarjeta titulo="Bus de eventos" detalle={`Último evento #${bus.datos?.ultimo_evento ?? '—'}. Pendientes = eventos que el grupo consumidor aún no procesa (lag)`}>
+        <Aviso mensaje={bus.error} />
+        <Tabla filas={bus.datos?.consumidores} columnas={[
+          { titulo: 'Grupo consumidor', valor: (g: any) => g.grupo },
+          { titulo: 'Último procesado', num: true, valor: (g: any) => `#${g.ultimo_id}` },
+          { titulo: 'Pendientes', num: true, valor: (g: any) => g.pendientes },
+          { titulo: 'Estado', valor: (g: any) => (g.pendientes > 20 ? <Estado tipo="alerta">Atrasado</Estado> : <Estado tipo="ok">Al día</Estado>) },
+        ]} />
+      </Tarjeta>
+      <Respaldos />
       <Canales />
       <Tarjeta titulo="Del diseño al prototipo" detalle="Cada componente del modelo de despliegue en AWS y su equivalente en este prototipo">
         <Tabla filas={CORRESPONDENCIA} columnas={[
@@ -72,6 +89,36 @@ function Canales() {
             <button disabled={a.ocupado} onClick={() => guardar(c, c.activo)}>Guardar tope</button>
             <button className={c.activo ? 'peligro' : ''} disabled={a.ocupado} onClick={() => guardar(c, !c.activo)}>{c.activo ? 'Suspender' : 'Activar'}</button>
           </div>) },
+      ]} />
+    </Tarjeta>
+  );
+}
+
+/** UC-017: respaldo de cada microservicio en el almacenamiento de objetos y restauración. */
+function Respaldos() {
+  const lista = useCarga<any[]>(() => api('/seguridad-auditoria/respaldos'));
+  const a = useAccion();
+  async function restaurar(id: string) {
+    if (!window.confirm(`Restaurar el respaldo ${id}? Los datos de los 7 microservicios vuelven a ese momento.`)) return;
+    await a.ejecutar(() => api(`/seguridad-auditoria/respaldos/${id}/restauracion`, 'POST'),
+      (r: any) => `Respaldo ${id} restaurado: ${r.resultados.map((x: any) => x.error ? `${x.servicio} con error (${x.error})` : `${x.servicio} ${x.filas} filas`).join(' · ')}`);
+    lista.recargar();
+  }
+  return (
+    <Tarjeta titulo="Respaldo y recuperación" detalle="UC-017 · cada microservicio exporta y restaura solo su esquema; las copias quedan en el bucket erp-respaldos (S3 en el diseño)"
+      accion={<button className="primario" disabled={a.ocupado} onClick={async () => {
+        if (await a.ejecutar(() => api('/seguridad-auditoria/respaldos', 'POST'),
+          (m: any) => `Respaldo ${m.id} creado: ${m.servicios.reduce((s: number, x: any) => s + (x.filas ?? 0), 0)} filas de ${m.servicios.length} microservicios`)) lista.recargar();
+      }}>Crear respaldo ahora</button>}>
+      <Aviso mensaje={a.mensaje ?? lista.error} />
+      <Tabla filas={lista.datos} vacio="Aún no hay respaldos" columnas={[
+        { titulo: 'Respaldo', valor: (r: any) => <strong>{r.id}</strong> },
+        { titulo: 'Fecha', valor: (r: any) => fechaHora(r.fecha) },
+        { titulo: 'Creado por', valor: (r: any) => r.creado_por },
+        { titulo: 'Filas', num: true, valor: (r: any) => r.servicios.reduce((s: number, x: any) => s + (x.filas ?? 0), 0) },
+        { titulo: 'Tamaño', num: true, valor: (r: any) => `${Math.round(r.servicios.reduce((s: number, x: any) => s + (x.bytes ?? 0), 0) / 1024)} KB` },
+        { titulo: 'Estado', valor: (r: any) => (r.completo ? <Estado tipo="ok">Completo</Estado> : <Estado tipo="error">Incompleto</Estado>) },
+        { titulo: '', valor: (r: any) => r.completo && <button className="peligro" disabled={a.ocupado} onClick={() => restaurar(r.id)}>Restaurar</button> },
       ]} />
     </Tarjeta>
   );

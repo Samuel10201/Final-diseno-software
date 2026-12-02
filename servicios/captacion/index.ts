@@ -1,6 +1,8 @@
 // Microservicio Captación (Core Banking): composición y adaptador de entrada HTTP.
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
+import { crearAlmacen } from '../compartido/almacen.ts';
+import { registrarRespaldo } from '../compartido/respaldo.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
 import { DDL, crearCacheSaldos, crearRepositorio, servicioClientes, servicioOperaciones } from './adaptadores-salida.ts';
 import { crearCasosCaptacion } from './casos-uso.ts';
@@ -10,10 +12,13 @@ const NOMBRE = 'captacion';
 export async function iniciar(): Promise<void> {
   const bd = crearBd(NOMBRE);
   const bus = crearBus(bd, NOMBRE);
+  const almacen = crearAlmacen(bd);
   await bus.preparar();
+  await almacen.preparar();
   await migrar(bd, DDL);
+  const cache = crearCacheSaldos();
   const casos = crearCasosCaptacion({
-    repo: crearRepositorio(bd), cache: crearCacheSaldos(), clientes: servicioClientes,
+    repo: crearRepositorio(bd), cache, clientes: servicioClientes,
     operaciones: servicioOperaciones, publicar: (t, d, a) => bus.publicar(t, d, a),
   });
 
@@ -29,6 +34,8 @@ export async function iniciar(): Promise<void> {
   app.post('/liquidaciones', async (c) => c.json(await casos.liquidarIntereses(actorDe(c), (await cuerpo(c)).periodo)));
   app.post('/interno/movimientos', async (c) => c.json(await casos.aplicarMovimiento(actorDe(c), await cuerpo(c))));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
+
+  registrarRespaldo(app, bd, almacen, 'captacion', { despuesDeRestaurar: () => cache.limpiar() });
 
   iniciarServidor(app, NOMBRE);
 }
