@@ -6,7 +6,7 @@ export type Rol =
   | 'oficial_riesgos' | 'oficial_seguridad' | 'auditor' | 'admin_ti';
 
 export type Usuario = {
-  id_usuario: string; nombre: string; rol: Rol; id_cliente: number | null; id_oficina: number | null;
+  id_usuario: number; usuario: string; nombre: string; rol: Rol; id_cliente: number | null; id_oficina: number | null;
   ciudad: string | null; monto_atribucion: number; permisos: string[];
 };
 

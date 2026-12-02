@@ -5,7 +5,7 @@ import type { Cliente, DatosCliente, VerificacionKyc } from './dominio.ts';
 import { TIPOS_DOCUMENTO, evaluarKyc, validarCliente } from './dominio.ts';
 
 export type Vinculacion = {
-  id_vinculacion: number; id_cliente: number; id_asesor: string; resultado: string;
+  id_vinculacion: number; id_cliente: number; id_asesor: number; resultado: string;
   nivel_riesgo_sarlaft: string; motivo: string; fecha_verificacion: string;
 };
 export type DocumentoExpediente = { id_documento: number; tipo: string; nombre: string; ruta_s3: string; fecha: string };

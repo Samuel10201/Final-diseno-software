@@ -10,7 +10,7 @@ import { REGLAS, canalDe, validarSolicitud } from './dominio.ts';
 export type Transaccion = {
   id_transaccion: number; tipo: string; canal: string; valor: number;
   id_cuenta_origen: number | null; id_cuenta_destino: number | null;
-  id_cajero: string | null; id_oficina: number | null; estado: string; motivo_rechazo: string | null; fecha: string;
+  id_cajero: number | null; id_oficina: number | null; estado: string; motivo_rechazo: string | null; fecha: string;
 };
 type ResultadoMovimiento = { saldo_resultante: number; tipo_cuenta: string; id_cliente: number; numero: string };
 

@@ -1,13 +1,14 @@
 // Capa de entidades de Seguridad y auditoría: Rol, Usuario, RegistroAuditoria.
 // Reglas puras, sin base de datos ni HTTP.
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Rol } from '../compartido/http.ts';
 import { ErrorNegocio } from '../compartido/http.ts';
 
 export type EstadoUsuario = 'activo' | 'bloqueado';
 
 export type Usuario = {
-  id_usuario: string; // login
+  id_usuario: number; // pk de la colección usuario
+  usuario: string; // login
   nombre: string;
   rol: Rol;
   id_oficina: number | null;
@@ -55,10 +56,10 @@ export function claveCorrecta(clave: string, guardado: string): boolean {
 }
 
 export function nuevoUsuario(d: {
-  id_usuario: string; nombre: string; rol: Rol; clave: string; id_oficina?: number | null;
+  id_usuario: number; usuario: string; nombre: string; rol: Rol; clave: string; id_oficina?: number | null;
   ciudad?: string | null; monto_atribucion?: number; id_cliente?: number | null;
 }): Usuario {
-  if (!/^[a-z0-9._-]{4,40}$/.test(d.id_usuario ?? '')) {
+  if (!/^[a-z0-9._-]{4,40}$/.test(d.usuario ?? '')) {
     throw new ErrorNegocio('El usuario debe tener de 4 a 40 caracteres: minúsculas, números, punto o guion');
   }
   if (!ROLES.includes(d.rol)) throw new ErrorNegocio(`Rol desconocido: ${d.rol}`);
@@ -67,6 +68,7 @@ export function nuevoUsuario(d: {
   if (d.rol === 'cliente' && !d.id_cliente) throw new ErrorNegocio('Un usuario cliente debe estar asociado a un cliente');
   return {
     id_usuario: d.id_usuario,
+    usuario: d.usuario,
     nombre: d.nombre.trim(),
     rol: d.rol,
     id_oficina: d.id_oficina ?? null,
@@ -88,12 +90,14 @@ export function publico(u: Usuario): UsuarioPublico {
 // ---------------------------------------------------------------- auditoría inmutable
 export type RegistroAuditoria = {
   id_evento: number;
-  id_usuario: string;
+  id_usuario: number;
+  usuario: string;
   rol: string;
   accion: string;
   recurso: string;
   origen: string;
   detalle: unknown;
+  ip: string | null;
   fecha: string;
   hash_anterior: string;
   hash: string;
@@ -103,7 +107,7 @@ export const HASH_INICIAL = '0'.repeat(64);
 
 /** Cada registro guarda el hash del anterior: alterar uno rompe todos los siguientes. */
 export function sellar(r: Omit<RegistroAuditoria, 'hash'>): RegistroAuditoria {
-  const contenido = JSON.stringify([r.id_evento, r.id_usuario, r.rol, r.accion, r.recurso, r.origen, r.detalle, r.fecha, r.hash_anterior]);
+  const contenido = JSON.stringify([r.id_evento, r.id_usuario, r.usuario, r.rol, r.accion, r.recurso, r.origen, r.detalle, r.ip ?? null, r.fecha, r.hash_anterior]);
   return { ...r, hash: createHash('sha256').update(contenido).digest('hex') };
 }
 
@@ -130,4 +134,25 @@ export function recursoDe(tipo: string, datos: any): string {
   if (datos?.id_usuario) return `usuario:${datos.id_usuario}`;
   if (datos?.id_conciliacion) return `conciliacion:${datos.id_conciliacion}`;
   return tipo.split('.')[0];
+}
+
+// ---------------------------------------------------------------- segundo factor (MFA)
+export const MFA_VIGENCIA_MS = 5 * 60_000;
+export const MFA_MAX_INTENTOS = 3;
+
+export type DesafioMfa = { id_desafio: string; id_usuario: number; codigo_hash: string; expira: number; intentos: number };
+
+const hashCodigo = (codigo: string) => createHash('sha256').update(codigo).digest('hex');
+
+/** Código de un solo uso de 6 dígitos (en producción lo envía Cognito por SMS o correo). */
+export function nuevoDesafio(idUsuario: number): { desafio: DesafioMfa; codigo: string } {
+  const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  return {
+    codigo,
+    desafio: { id_desafio: randomBytes(16).toString('hex'), id_usuario: idUsuario, codigo_hash: hashCodigo(codigo), expira: Date.now() + MFA_VIGENCIA_MS, intentos: 0 },
+  };
+}
+
+export function codigoCorrecto(d: DesafioMfa, codigo: string): boolean {
+  return timingSafeEqual(Buffer.from(d.codigo_hash, 'hex'), Buffer.from(hashCodigo(String(codigo ?? '')), 'hex'));
 }

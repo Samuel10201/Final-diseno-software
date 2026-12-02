@@ -22,6 +22,10 @@ export function crearColeccion(bd: Bd, esquema: string, nombre: string) {
          ON CONFLICT (pk, sk) DO UPDATE SET datos = EXCLUDED.datos`, [pk, sk, JSON.stringify(datos)]);
     },
 
+    async borrar(pk: string, sk: string): Promise<void> {
+      await bd.consulta(`DELETE FROM ${tabla} WHERE pk = $1 AND sk = $2`, [pk, sk]);
+    },
+
     async obtener<T>(pk: string, sk: string): Promise<Documento<T> | null> {
       const f = await bd.uno(`SELECT pk, sk, datos FROM ${tabla} WHERE pk = $1 AND sk = $2`, [pk, sk]);
       return f ? aDocumento(f) : null;

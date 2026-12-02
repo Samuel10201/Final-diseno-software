@@ -7,7 +7,7 @@ export type Calificacion = { id_cliente: number; puntaje_central: number; nivel:
 
 export type AlertaFraude = {
   id_alerta: string; id_cliente: number; id_transaccion: number; regla: string; descripcion: string;
-  puntaje: number; valor: number; canal: string; estado: 'abierta' | 'cerrada'; id_oficial_riesgos: string | null;
+  puntaje: number; valor: number; canal: string; estado: 'abierta' | 'cerrada'; id_oficial_riesgos: number | null;
   resolucion: string | null; fecha: string;
 };
 

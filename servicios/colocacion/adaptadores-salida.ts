@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS colocacion.solicitud_credito (
 CREATE TABLE IF NOT EXISTS colocacion.evaluacion_credito (
   id_evaluacion SERIAL PRIMARY KEY,
   id_solicitud INT NOT NULL REFERENCES colocacion.solicitud_credito(id_solicitud),
-  id_analista VARCHAR(40) NOT NULL,
+  id_analista INT NOT NULL,
   puntaje INT NOT NULL,
   decision VARCHAR(20) NOT NULL,
   nivel_atribucion VARCHAR(15) NOT NULL,
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS colocacion.credito (
   tasa_ea NUMERIC(6,3) NOT NULL,
   saldo_capital NUMERIC(18,2) NOT NULL,
   dias_mora INT NOT NULL DEFAULT 0,
-  id_aprobador VARCHAR(40) NOT NULL,
+  id_aprobador INT NOT NULL,
   estado VARCHAR(12) NOT NULL DEFAULT 'aprobado'
 );
 CREATE TABLE IF NOT EXISTS colocacion.cuota (

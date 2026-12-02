@@ -23,14 +23,31 @@ export default function Login({ entrar }: { entrar: (s: { token: string; usuario
   const [clave, setClave] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [desafio, setDesafio] = useState<{ id_desafio: string; destino: string; codigo_demo?: string } | null>(null);
+  const [codigo, setCodigo] = useState('');
 
   async function ingresar(u = usuario, c = clave) {
     setOcupado(true);
     setError(null);
     try {
-      entrar(await api('/auth/login', 'POST', { usuario: u, clave: c }));
+      const d = await api('/auth/login', 'POST', { usuario: u, clave: c });
+      setDesafio(d);
+      setCodigo('');
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function verificar() {
+    setOcupado(true);
+    setError(null);
+    try {
+      entrar(await api('/auth/mfa', 'POST', { id_desafio: desafio!.id_desafio, codigo }));
+    } catch (e) {
+      setError((e as Error).message);
+      if ((e as Error).message.includes('venció')) setDesafio(null);
     } finally {
       setOcupado(false);
     }
@@ -48,13 +65,33 @@ export default function Login({ entrar }: { entrar: (s: { token: string; usuario
             <small>Core Banking + ERP corporativo · arquitectura limpia</small>
           </div>
         </div>
+        {desafio ? (
+          <form onSubmit={(e) => { e.preventDefault(); verificar(); }} className="formulario">
+            <h2>Verificación en dos pasos</h2>
+            <p className="tenue">Enviamos un código de 6 dígitos por {desafio.destino} de <strong>{usuario}</strong>. Vence en 5 minutos.</p>
+            {desafio.codigo_demo && (
+              <div className="aviso aviso-ok">SMS simulado del prototipo: su código es <strong>{desafio.codigo_demo}</strong></div>
+            )}
+            <Campo etiqueta="Código">
+              <input value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric"
+                autoComplete="one-time-code" autoFocus required />
+            </Campo>
+            <Aviso mensaje={error} />
+            <div className="acciones">
+              <button className="primario" disabled={ocupado || codigo.length !== 6}>{ocupado ? 'Verificando…' : 'Verificar'}</button>
+              {desafio.codigo_demo && <button type="button" onClick={() => setCodigo(desafio.codigo_demo!)}>Usar el código</button>}
+              <button type="button" className="enlace" onClick={() => { setDesafio(null); setError(null); }}>Volver</button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={(e) => { e.preventDefault(); ingresar(); }} className="formulario">
           <Campo etiqueta="Usuario"><input value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="username" required /></Campo>
           <Campo etiqueta="Clave"><input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" required /></Campo>
           <Aviso mensaje={error} />
           <button className="primario" disabled={ocupado}>{ocupado ? 'Validando…' : 'Iniciar sesión'}</button>
-          <p className="tenue">El API Gateway valida el JWT de cada petición. Cinco claves erradas bloquean el usuario.</p>
+          <p className="tenue">Clave + código de un solo uso (MFA). El API Gateway valida el JWT de cada petición. Cinco claves erradas bloquean el usuario.</p>
         </form>
+        )}
       </section>
       <section className="login-demo">
         <h2>Entrar como un actor</h2>

@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS operaciones.transaccion (
   valor NUMERIC(18,2) NOT NULL CHECK (valor > 0),
   id_cuenta_origen INT,
   id_cuenta_destino INT,
-  id_cajero VARCHAR(40),
+  id_cajero INT,
   id_oficina INT,
   estado VARCHAR(12) NOT NULL DEFAULT 'pendiente',
   motivo_rechazo VARCHAR(200),

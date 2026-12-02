@@ -12,7 +12,13 @@ export async function sembrarDemo(base: string): Promise<void> {
     });
     const d: any = await r.json();
     if (!r.ok) throw new Error(`login ${usuario}: ${d.error}`);
-    return d.token;
+    // Segundo factor: en la demostración el código vuelve en la respuesta.
+    const r2 = await fetch(`${base}/api/auth/mfa`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id_desafio: d.id_desafio, codigo: d.codigo_demo }),
+    });
+    const d2: any = await r2.json();
+    if (!r2.ok) throw new Error(`MFA ${usuario}: ${d2.error}`);
+    return d2.token;
   }
   async function api(token: Token, metodo: string, ruta: string, cuerpo?: unknown): Promise<any> {
     const r = await fetch(base + ruta, {
@@ -55,8 +61,8 @@ export async function sembrarDemo(base: string): Promise<void> {
   await api(asesor, 'POST', `/api/clientes/clientes/${caribe}/documentos`, { tipo: 'camara_comercio', nombre: 'camara-comercio-2026.pdf' });
 
   // ---- UC-015: usuarios de los clientes (portal personal y portal empresarial)
-  await api(seguridad, 'POST', '/api/seguridad-auditoria/usuarios', { id_usuario: 'cliente.ana', nombre: 'Ana María Rodríguez', rol: 'cliente', clave: 'demo123', id_cliente: ana, ciudad: 'Barranquilla' });
-  await api(seguridad, 'POST', '/api/seguridad-auditoria/usuarios', { id_usuario: 'empresa.caribe', nombre: 'Logística del Caribe S.A.S.', rol: 'cliente', clave: 'demo123', id_cliente: caribe, ciudad: 'Cartagena' });
+  await api(seguridad, 'POST', '/api/seguridad-auditoria/usuarios', { usuario: 'cliente.ana', nombre: 'Ana María Rodríguez', rol: 'cliente', clave: 'demo123', id_cliente: ana, ciudad: 'Barranquilla' });
+  await api(seguridad, 'POST', '/api/seguridad-auditoria/usuarios', { usuario: 'empresa.caribe', nombre: 'Logística del Caribe S.A.S.', rol: 'cliente', clave: 'demo123', id_cliente: caribe, ciudad: 'Cartagena' });
 
   // ---- UC-002 / UC-003: cuentas
   const abrir = async (id: number, tipo: string) => (await api(asesor, 'POST', '/api/captacion/cuentas', { id_cliente: id, tipo })).id_cuenta;

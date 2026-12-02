@@ -9,13 +9,13 @@ export type SaldoCuenta = { codigo_puc: string; nombre: string; naturaleza: stri
 
 export interface RepositorioFinanzas {
   existeAsientoDe(idTransaccion: number): Promise<boolean>;
-  guardarAsiento(idTransaccion: number | null, a: Asiento, aprobadoPor: string | null): Promise<number>;
+  guardarAsiento(idTransaccion: number | null, a: Asiento, aprobadoPor: number | null): Promise<number>;
   asientos(limite: number): Promise<unknown[]>;
   asientosDe(idTransaccion: number): Promise<unknown[]>;
   contabilizadas(ids: number[]): Promise<number[]>;
   saldos(anio?: number): Promise<SaldoCuenta[]>;
-  presupuesto(anio: number): Promise<{ id_presupuesto: number; codigo_puc: string; nombre: string; valor: number; aprobado_por: string }[]>;
-  fijarPresupuesto(anio: number, codigo: string, valor: number, aprobadoPor: string): Promise<void>;
+  presupuesto(anio: number): Promise<{ id_presupuesto: number; codigo_puc: string; nombre: string; valor: number; aprobado_por: number }[]>;
+  fijarPresupuesto(anio: number, codigo: string, valor: number, aprobadoPor: number): Promise<void>;
   guardarPosicion(p: { liquidez: number; encaje: number }): Promise<unknown>;
   posiciones(): Promise<unknown[]>;
 }

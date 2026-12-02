@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { secureHeaders } from 'hono/secure-headers';
 import { verify } from 'hono/jwt';
 import { ACTOR_SISTEMA, SECRETO_INTERNO, cabecerasActor, llamar } from '../compartido/http.ts';
@@ -17,17 +18,53 @@ type Entorno = { Variables: { actor: Actor } };
 const SECRETO_JWT = process.env.JWT_SECRETO ?? 'jwt-secreto-local';
 const PUERTO = Number(process.env.PORT ?? 8080);
 
-function actorDeToken(p: Record<string, any>, canal: string | undefined): Actor {
+const CANALES_CLIENTE = ['web', 'app', 'empresarial'];
+
+function actorDeToken(p: Record<string, any>, canal: string | undefined, ip: string): Actor {
   return {
-    id_usuario: p.sub, nombre: p.nombre, rol: p.rol, id_cliente: p.id_cliente ?? null, id_oficina: p.id_oficina ?? null,
-    ciudad: p.ciudad ?? null, monto_atribucion: p.monto_atribucion ?? 0, canal: canal === 'app' ? 'app' : 'web', via: null,
+    id_usuario: Number(p.sub), usuario: p.usuario, nombre: p.nombre, rol: p.rol, id_cliente: p.id_cliente ?? null,
+    id_oficina: p.id_oficina ?? null, ciudad: p.ciudad ?? null, monto_atribucion: p.monto_atribucion ?? 0,
+    canal: CANALES_CLIENTE.includes(canal ?? '') ? canal! : 'web', via: null, ip,
+  };
+}
+
+/** IP del cliente: la primera de X-Forwarded-For (detrás del balanceador) o la del socket. */
+function ipDe(c: Context): string {
+  const reenviada = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  if (reenviada) return reenviada;
+  try {
+    return getConnInfo(c).remote.address ?? 'desconocida';
+  } catch {
+    return 'desconocida';
+  }
+}
+
+/**
+ * Límite de peticiones por IP en ventanas de un minuto (en el diseño lo hace AWS WAF).
+ * El inicio de sesión tiene un límite menor para frenar la adivinación de claves.
+ */
+function crearLimitador(maximo: number) {
+  const ventanas = new Map<string, { inicio: number; n: number }>();
+  setInterval(() => {
+    const corte = Date.now() - 60_000;
+    for (const [ip, v] of ventanas) if (v.inicio < corte) ventanas.delete(ip);
+  }, 60_000).unref();
+  return (ip: string): boolean => {
+    const ahora = Date.now();
+    const v = ventanas.get(ip);
+    if (!v || ahora - v.inicio >= 60_000) {
+      ventanas.set(ip, { inicio: ahora, n: 1 });
+      return true;
+    }
+    v.n += 1;
+    return v.n <= maximo;
   };
 }
 
 /** Reenvía la petición al microservicio con el secreto interno y el actor (nunca las cabeceras del cliente). */
 async function reenviar(c: Context, servicio: NombreServicio, ruta: string, actor: Actor | null): Promise<Response> {
   const url = urlServicio(servicio) + ruta + new URL(c.req.url).search;
-  const cabeceras: Record<string, string> = { 'x-interno': SECRETO_INTERNO, 'content-type': 'application/json' };
+  const cabeceras: Record<string, string> = { 'x-interno': SECRETO_INTERNO, 'content-type': 'application/json', 'x-ip': ipDe(c) };
   if (actor) Object.assign(cabeceras, cabecerasActor(actor));
   const conCuerpo = !['GET', 'HEAD'].includes(c.req.method);
   try {
@@ -47,14 +84,25 @@ export function crearGateway() {
   app.use('*', secureHeaders());
   app.get('/salud', (c) => c.json({ servicio: 'gateway', estado: 'ok' }));
 
+  const limiteGeneral = crearLimitador(Number(process.env.LIMITE_PETICIONES ?? 600));
+  const limiteLogin = crearLimitador(Number(process.env.LIMITE_LOGIN ?? 60));
+  app.use('/api/*', async (c, next) => {
+    const ip = ipDe(c);
+    const permitida = c.req.path.startsWith('/api/auth/') ? limiteLogin(ip) : limiteGeneral(ip);
+    if (!permitida) return c.json({ error: 'Demasiadas peticiones desde esta IP: espere un minuto' }, 429);
+    await next();
+  });
+
+  // Inicio de sesión en dos pasos: clave y luego código de un solo uso (MFA).
   app.post('/api/auth/login', (c) => reenviar(c, 'seguridad-auditoria', '/login', null));
+  app.post('/api/auth/mfa', (c) => reenviar(c, 'seguridad-auditoria', '/login/mfa', null));
 
   // Autenticación: todo /api/* (salvo el login) exige un JWT válido.
   app.use('/api/*', async (c, next) => {
     const auth = c.req.header('authorization') ?? '';
     try {
       const payload = await verify(auth.replace(/^Bearer /, ''), SECRETO_JWT, 'HS256');
-      c.set('actor', actorDeToken(payload, c.req.header('x-canal')));
+      c.set('actor', actorDeToken(payload, c.req.header('x-canal'), ipDe(c)));
     } catch {
       return c.json({ error: 'Sesión inválida o vencida: inicie sesión de nuevo' }, 401);
     }

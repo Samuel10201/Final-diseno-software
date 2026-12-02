@@ -135,7 +135,7 @@ function Ficha({ id, alCambiar }: { id: number; alCambiar: () => void }) {
           { titulo: 'Resultado', valor: (x: any) => <EstadoDe valor={x.resultado} /> },
           { titulo: 'Riesgo', valor: (x: any) => x.nivel_riesgo_sarlaft },
           { titulo: 'Motivo', valor: (x: any) => x.motivo },
-          { titulo: 'Asesor', valor: (x: any) => x.id_asesor },
+          { titulo: 'Asesor', valor: (x: any) => `id ${x.id_asesor}` },
         ]} />
       </Tarjeta>
 

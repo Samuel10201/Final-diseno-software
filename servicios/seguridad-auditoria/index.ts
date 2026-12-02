@@ -9,8 +9,8 @@ import { nuevoUsuario } from './dominio.ts';
 
 const NOMBRE = 'seguridad-auditoria';
 
-// Personal del banco de la demostración (clave de todos: demo123). Los usuarios cliente se crean
-// al sembrar los clientes, porque necesitan el id que les asigna el servicio de Clientes.
+// Personal del banco de la demostración (clave de todos: demo123); el id es la posición (1..9).
+// Los usuarios cliente se crean al sembrar los clientes, porque necesitan el id que asigna Clientes.
 const PERSONAL: [string, string, Rol, number | null, string | null, number][] = [
   ['asesor.luis', 'Luis Fernando Ortega', 'asesor', 1, 'Barranquilla', 0],
   ['cajero.marta', 'Marta Lucía Herrera', 'cajero', 1, 'Barranquilla', 0],
@@ -33,9 +33,9 @@ export async function iniciar(): Promise<void> {
   const casos = crearCasosSeguridad({ ...ad, publicar: (t, d, a) => bus.publicar(t, d, a) });
 
   if ((await ad.contarUsuarios()) === 0) {
-    for (const [id, nombre, rol, oficina, ciudad, atribucion] of PERSONAL) {
+    for (const [i, [login, nombre, rol, oficina, ciudad, atribucion]] of PERSONAL.entries()) {
       await ad.usuarios.guardar(nuevoUsuario({
-        id_usuario: id, nombre, rol, clave: 'demo123', id_oficina: oficina, ciudad, monto_atribucion: atribucion,
+        id_usuario: i + 1, usuario: login, nombre, rol, clave: 'demo123', id_oficina: oficina, ciudad, monto_atribucion: atribucion,
       }));
     }
   }
@@ -45,16 +45,21 @@ export async function iniciar(): Promise<void> {
 
   // ---- adaptador de entrada: HTTP
   const app = crearApp(NOMBRE);
+  const ip = (c: { req: { header: (k: string) => string | undefined } }) => c.req.header('x-ip') ?? null;
   app.post('/login', async (c) => {
     const { usuario, clave } = await cuerpo(c);
-    return c.json(await casos.iniciarSesion(usuario, clave));
+    return c.json(await casos.iniciarSesion(usuario, clave, ip(c)));
+  });
+  app.post('/login/mfa', async (c) => {
+    const { id_desafio, codigo } = await cuerpo(c);
+    return c.json(await casos.verificarMfa(id_desafio, codigo, ip(c)));
   });
   app.get('/usuarios', async (c) => c.json(await casos.listarUsuarios(actorDe(c))));
   app.post('/usuarios', async (c) => c.json(await casos.crearUsuario(actorDe(c), await cuerpo(c)), 201));
   app.patch('/usuarios/:id', async (c) =>
-    c.json(await casos.cambiarEstado(actorDe(c), c.req.param('id'), (await cuerpo(c)).estado)));
+    c.json(await casos.cambiarEstado(actorDe(c), Number(c.req.param('id')), (await cuerpo(c)).estado)));
   app.get('/auditoria', async (c) => c.json(await casos.consultarAuditoria(actorDe(c), {
-    recurso: c.req.query('recurso'), id_usuario: c.req.query('id_usuario'), limite: Number(c.req.query('limite') ?? 200),
+    recurso: c.req.query('recurso'), usuario: c.req.query('usuario'), limite: Number(c.req.query('limite') ?? 200),
   })));
   app.get('/auditoria/verificar', async (c) => c.json(await casos.verificarIntegridad(actorDe(c))));
 

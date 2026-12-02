@@ -121,7 +121,7 @@ function Evaluacion({ solicitud, alCambiar }: { solicitud: any; alCambiar: () =>
         <Tabla filas={detalle.datos?.evaluaciones} vacio="Aún sin evaluaciones" columnas={[
           { titulo: 'Fecha', valor: (e: any) => fecha(e.fecha) },
           { titulo: 'Decisión', valor: (e: any) => etiqueta(e.decision) },
-          { titulo: 'Por', valor: (e: any) => `${e.id_analista} (${e.nivel_atribucion})` },
+          { titulo: 'Por', valor: (e: any) => `id ${e.id_analista} (${e.nivel_atribucion})` },
           { titulo: 'Observación', valor: (e: any) => e.observacion },
         ]} />
       </Tarjeta>

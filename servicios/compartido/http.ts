@@ -11,7 +11,8 @@ export type Rol =
 
 /** Quién hace la operación. Lo arma el API Gateway desde el JWT; entre servicios viaja en cabeceras. */
 export type Actor = {
-  id_usuario: string;
+  id_usuario: number; // id numérico del usuario (como en el modelo relacional)
+  usuario: string; // login
   nombre: string;
   rol: Rol;
   id_cliente: number | null;
@@ -20,11 +21,12 @@ export type Actor = {
   monto_atribucion: number;
   canal: string;
   via: string | null; // servicio que hace la llamada interna (null = viene del gateway)
+  ip: string | null; // IP de origen, la registra la auditoría
 };
 
 export const ACTOR_SISTEMA: Actor = {
-  id_usuario: 'sistema', nombre: 'Sistema', rol: 'sistema', id_cliente: null, id_oficina: null,
-  ciudad: null, monto_atribucion: 0, canal: 'sistema', via: 'sistema',
+  id_usuario: 0, usuario: 'sistema', nombre: 'Sistema', rol: 'sistema', id_cliente: null, id_oficina: null,
+  ciudad: null, monto_atribucion: 0, canal: 'sistema', via: 'sistema', ip: null,
 };
 
 export const SECRETO_INTERNO = process.env.INTERNO_SECRETO ?? 'secreto-interno-local';
@@ -60,7 +62,8 @@ export function actorDe(c: Context): Actor {
   const h = (k: string) => c.req.header(k);
   const numero = (v: string | undefined) => (v ? Number(v) : null);
   return {
-    id_usuario: h('x-id-usuario') ?? 'sistema',
+    id_usuario: Number(h('x-id-usuario') ?? 0),
+    usuario: h('x-usuario') ?? 'sistema',
     nombre: decodeURIComponent(h('x-nombre') ?? 'Sistema'),
     rol: (h('x-rol') ?? 'sistema') as Rol,
     id_cliente: numero(h('x-id-cliente')),
@@ -69,12 +72,14 @@ export function actorDe(c: Context): Actor {
     monto_atribucion: Number(h('x-monto-atribucion') ?? 0),
     canal: h('x-canal') ?? 'web',
     via: h('x-via') ?? null,
+    ip: h('x-ip') ?? null,
   };
 }
 
 export function cabecerasActor(a: Actor): Record<string, string> {
   const cab: Record<string, string> = {
-    'x-id-usuario': a.id_usuario,
+    'x-id-usuario': String(a.id_usuario),
+    'x-usuario': a.usuario,
     'x-nombre': encodeURIComponent(a.nombre),
     'x-rol': a.rol,
     'x-monto-atribucion': String(a.monto_atribucion),
@@ -84,6 +89,7 @@ export function cabecerasActor(a: Actor): Record<string, string> {
   if (a.id_oficina !== null) cab['x-id-oficina'] = String(a.id_oficina);
   if (a.ciudad) cab['x-ciudad'] = encodeURIComponent(a.ciudad);
   if (a.via) cab['x-via'] = a.via;
+  if (a.ip) cab['x-ip'] = a.ip;
   return cab;
 }
 

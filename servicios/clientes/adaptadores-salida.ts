@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS clientes.cliente (
 CREATE TABLE IF NOT EXISTS clientes.vinculacion_kyc (
   id_vinculacion SERIAL PRIMARY KEY,
   id_cliente INT NOT NULL REFERENCES clientes.cliente(id_cliente),
-  id_asesor VARCHAR(40) NOT NULL,
+  id_asesor INT NOT NULL,
   resultado VARCHAR(10) NOT NULL,
   nivel_riesgo_sarlaft VARCHAR(10) NOT NULL,
   motivo VARCHAR(150) NOT NULL,

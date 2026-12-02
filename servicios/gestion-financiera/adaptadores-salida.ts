@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS finanzas.asiento_contable (
   id_transaccion_origen INT UNIQUE,
   fecha DATE NOT NULL DEFAULT current_date,
   descripcion VARCHAR(150) NOT NULL,
-  aprobado_por VARCHAR(40)
+  aprobado_por INT
 );
 CREATE TABLE IF NOT EXISTS finanzas.detalle_asiento (
   id_detalle SERIAL PRIMARY KEY,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS finanzas.presupuesto (
   id_cuenta_contable INT NOT NULL REFERENCES finanzas.cuenta_contable(id_cuenta_contable),
   anio INT NOT NULL,
   valor NUMERIC(18,2) NOT NULL,
-  aprobado_por VARCHAR(40) NOT NULL,
+  aprobado_por INT NOT NULL,
   UNIQUE (id_cuenta_contable, anio)
 );
 CREATE TABLE IF NOT EXISTS finanzas.posicion_tesoreria (
@@ -46,7 +46,7 @@ INSERT INTO finanzas.cuenta_contable (codigo_puc, nombre, naturaleza) VALUES
   ${PUC.map(([c, n, nat]) => `('${c}', '${n}', '${nat}')`).join(', ')}
 ON CONFLICT (codigo_puc) DO NOTHING;
 INSERT INTO finanzas.presupuesto (id_cuenta_contable, anio, valor, aprobado_por)
-SELECT id_cuenta_contable, ${anioActual}, v.valor, 'director.felipe' FROM finanzas.cuenta_contable
+SELECT id_cuenta_contable, ${anioActual}, v.valor, 5 FROM finanzas.cuenta_contable
 JOIN (VALUES ('4102', 25000000), ('5102', 6000000)) AS v(codigo, valor) ON v.codigo = codigo_puc
 ON CONFLICT (id_cuenta_contable, anio) DO NOTHING;`;
 

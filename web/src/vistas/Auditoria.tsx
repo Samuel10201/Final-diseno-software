@@ -31,10 +31,11 @@ export default function Auditoria({ usuario }: { usuario: Usuario }) {
         <Tabla filas={registro.datos} columnas={[
           { titulo: 'Evento', valor: (r: any) => `#${r.id_evento}` },
           { titulo: 'Fecha', valor: (r: any) => fechaHora(r.fecha) },
-          { titulo: 'Usuario', valor: (r: any) => `${r.id_usuario} (${r.rol})` },
+          { titulo: 'Usuario', valor: (r: any) => `${r.usuario} · id ${r.id_usuario} (${r.rol})` },
           { titulo: 'Acción', valor: (r: any) => r.accion },
           { titulo: 'Recurso', valor: (r: any) => r.recurso },
           { titulo: 'Origen', valor: (r: any) => r.origen },
+          { titulo: 'IP', valor: (r: any) => r.ip ?? '—' },
           { titulo: 'Hash', valor: (r: any) => <span className="hash" title={r.hash}>{r.hash.slice(0, 12)}…</span> },
         ]} />
       </Tarjeta>
@@ -71,7 +72,7 @@ function Trazabilidad() {
             <dt>Asiento</dt><dd>{t.asientos.length ? t.asientos.map((s: any) => s.lineas.map((l: any) =>
               `${l.codigo_puc} ${l.debito ? 'D ' + pesos(l.debito) : 'C ' + pesos(l.credito)}`).join(' · ')).join(' | ') : '—'}</dd>
             <dt>Alertas</dt><dd>{t.alertas.length ? t.alertas.map((x: any) => etiqueta(x.regla)).join(', ') : 'Ninguna'}</dd>
-            <dt>Auditoría</dt><dd>{t.auditoria.map((r: any) => `${r.accion} (${r.id_usuario})`).join(' · ') || '—'}</dd>
+            <dt>Auditoría</dt><dd>{t.auditoria.map((r: any) => `${r.accion} (${r.usuario}, IP ${r.ip ?? '—'})`).join(' · ') || '—'}</dd>
           </dl>
         </>
       )}

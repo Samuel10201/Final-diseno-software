@@ -36,7 +36,7 @@ export default function Riesgos({ usuario }: { usuario: Usuario }) {
             <dl className="lista-datos">
               <dt>Canal</dt><dd>{elegida.canal}</dd>
               <dt>Transacción</dt><dd>#{elegida.id_transaccion}</dd>
-              {elegida.resolucion && <><dt>Resolución</dt><dd>{elegida.resolucion} ({elegida.id_oficial_riesgos})</dd></>}
+              {elegida.resolucion && <><dt>Resolución</dt><dd>{elegida.resolucion} (oficial id {elegida.id_oficial_riesgos})</dd></>}
             </dl>
             {elegida.estado === 'abierta' && usuario.rol === 'oficial_riesgos' && (
               <form className="formulario" onSubmit={async (e) => {

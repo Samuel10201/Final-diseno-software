@@ -13,7 +13,7 @@ export type Solicitud = {
 };
 export type Credito = {
   id_credito: number; id_solicitud: number; numero: string; monto: number; tasa_ea: number; saldo_capital: number;
-  dias_mora: number; id_aprobador: string; estado: string;
+  dias_mora: number; id_aprobador: number; estado: string;
 };
 export type Cuota = { id_cuota: number; id_credito: number; numero: number; fecha_vencimiento: string; capital: number; interes: number; estado: string };
 
@@ -22,7 +22,7 @@ export interface RepositorioColocacion {
   solicitud(id: number): Promise<Solicitud | null>;
   solicitudes(filtro: { id_cliente?: number | null; estado?: string }): Promise<(Solicitud & { ultima_evaluacion: unknown })[]>;
   cambiarEstado(id: number, estado: string): Promise<void>;
-  registrarEvaluacion(e: { id_solicitud: number; id_analista: string; puntaje: number; decision: string; nivel_atribucion: string; observacion: string }): Promise<unknown>;
+  registrarEvaluacion(e: { id_solicitud: number; id_analista: number; puntaje: number; decision: string; nivel_atribucion: string; observacion: string }): Promise<unknown>;
   evaluaciones(idSolicitud: number): Promise<unknown[]>;
   crearCredito(c: Omit<Credito, 'id_credito' | 'dias_mora' | 'estado' | 'numero'>): Promise<Credito>;
   credito(id: number): Promise<(Credito & { id_cliente: number; linea: string; plazo_meses: number }) | null>;

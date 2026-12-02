@@ -11,12 +11,12 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
   const a = useAccion();
   const crear = useAccion();
   const puedeEditar = usuario.rol === 'oficial_seguridad';
-  const vacio = { id_usuario: '', nombre: '', rol: 'asesor', clave: '', ciudad: 'Barranquilla', monto_atribucion: '', id_cliente: '' };
+  const vacio = { usuario: '', nombre: '', rol: 'asesor', clave: '', ciudad: 'Barranquilla', monto_atribucion: '', id_cliente: '' };
   const [f, setF] = useState(vacio);
 
   async function cambiar(u: any) {
     const estado = u.estado === 'activo' ? 'bloqueado' : 'activo';
-    if (await a.ejecutar(() => api(`/seguridad-auditoria/usuarios/${u.id_usuario}`, 'PATCH', { estado }), () => `Usuario ${u.id_usuario} ${estado}`)) lista.recargar();
+    if (await a.ejecutar(() => api(`/seguridad-auditoria/usuarios/${u.id_usuario}`, 'PATCH', { estado }), () => `Usuario ${u.usuario} ${estado}`)) lista.recargar();
   }
 
   return (
@@ -24,7 +24,8 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
       <Tarjeta titulo="Usuarios" detalle="Control de acceso por rol (RBAC). Cinco claves erradas bloquean al usuario.">
         <Aviso mensaje={a.mensaje ?? lista.error} />
         <Tabla filas={lista.datos} columnas={[
-          { titulo: 'Usuario', valor: (u: any) => <><strong>{u.id_usuario}</strong><br /><span className="tenue">{u.nombre}</span></> },
+          { titulo: 'Id', num: true, valor: (u: any) => u.id_usuario },
+          { titulo: 'Usuario', valor: (u: any) => <><strong>{u.usuario}</strong><br /><span className="tenue">{u.nombre}</span></> },
           { titulo: 'Rol', valor: (u: any) => u.rol },
           { titulo: 'Ciudad', valor: (u: any) => u.ciudad ?? '—' },
           { titulo: 'Atribución', num: true, valor: (u: any) => (u.monto_atribucion ? pesos(u.monto_atribucion) : '—') },
@@ -41,11 +42,11 @@ export default function Usuarios({ usuario }: { usuario: Usuario }) {
             e.preventDefault();
             const r = await crear.ejecutar(() => api('/seguridad-auditoria/usuarios', 'POST', {
               ...f, monto_atribucion: Number(f.monto_atribucion || 0), id_cliente: f.id_cliente ? Number(f.id_cliente) : null,
-            }), (u: any) => `Usuario ${u.id_usuario} creado`);
+            }), (u: any) => `Usuario ${u.usuario} (id ${u.id_usuario}) creado`);
             if (r) { setF(vacio); lista.recargar(); }
           }}>
             <div className="fila-campos">
-              <Campo etiqueta="Usuario"><input value={f.id_usuario} onChange={(e) => setF({ ...f, id_usuario: e.target.value })} placeholder="nombre.apellido" required /></Campo>
+              <Campo etiqueta="Usuario"><input value={f.usuario} onChange={(e) => setF({ ...f, usuario: e.target.value })} placeholder="nombre.apellido" required /></Campo>
               <Campo etiqueta="Rol">
                 <select value={f.rol} onChange={(e) => setF({ ...f, rol: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
               </Campo>
