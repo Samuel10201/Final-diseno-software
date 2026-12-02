@@ -2,7 +2,8 @@
 import { crearBd, migrar } from '../compartido/bd.ts';
 import { crearBus } from '../compartido/bus-eventos.ts';
 import { actorDe, crearApp, cuerpo, iniciarServidor } from '../compartido/http.ts';
-import { DDL, crearRepositorio } from './adaptadores-salida.ts';
+import { DDL, crearEnviador, crearRepositorio } from './adaptadores-salida.ts';
+import { EVENTOS_NOTIFICADOS } from './dominio.ts';
 import { crearCasosClientes } from './casos-uso.ts';
 
 const NOMBRE = 'clientes';
@@ -12,7 +13,9 @@ export async function iniciar(): Promise<void> {
   const bus = crearBus(bd, NOMBRE);
   await bus.preparar();
   await migrar(bd, DDL);
-  const casos = crearCasosClientes({ repo: crearRepositorio(bd), publicar: (t, d, a) => bus.publicar(t, d, a) });
+  const casos = crearCasosClientes({ repo: crearRepositorio(bd), enviador: crearEnviador(bd), publicar: (t, d, a) => bus.publicar(t, d, a) });
+
+  bus.suscribir('notificaciones', EVENTOS_NOTIFICADOS, (e) => casos.notificar(e));
 
   const app = crearApp(NOMBRE);
   const id = (v: string) => Number(v);
@@ -27,6 +30,8 @@ export async function iniciar(): Promise<void> {
   });
   app.get('/interno/clientes/:id/habilitacion', async (c) => c.json(await casos.habilitacion(id(c.req.param('id')))));
   app.get('/estadisticas', async (c) => c.json(await casos.estadisticas()));
+  app.get('/notificaciones', async (c) => c.json(await casos.notificaciones(actorDe(c), Number(c.req.query('id_cliente') ?? 0))));
+  app.patch('/notificaciones/:id', async (c) => c.json(await casos.marcarLeida(actorDe(c), id(c.req.param('id')))));
 
   iniciarServidor(app, NOMBRE);
 }

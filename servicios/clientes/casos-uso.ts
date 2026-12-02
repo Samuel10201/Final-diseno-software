@@ -1,8 +1,9 @@
 // Casos de uso de Clientes (CRM): UC-001 Registrar y administrar clientes (KYC / vinculación, expediente digital).
 import type { Actor } from '../compartido/http.ts';
+import type { Evento } from '../compartido/bus-eventos.ts';
 import { ErrorNegocio, exigirRol, exigirTitular } from '../compartido/http.ts';
-import type { Cliente, DatosCliente, VerificacionKyc } from './dominio.ts';
-import { TIPOS_DOCUMENTO, evaluarKyc, validarCliente } from './dominio.ts';
+import type { Cliente, DatosCliente, Notificacion, VerificacionKyc } from './dominio.ts';
+import { TIPOS_DOCUMENTO, evaluarKyc, notificacionesDe, validarCliente } from './dominio.ts';
 
 export type Vinculacion = {
   id_vinculacion: number; id_cliente: number; id_asesor: number; resultado: string;
@@ -26,12 +27,19 @@ export interface RepositorioClientes {
   documentos(id: number): Promise<DocumentoExpediente[]>;
   estadisticas(): Promise<unknown>;
 }
+
+/** Puerto hacia el proveedor de mensajería (SNS / SES en el diseño). */
+export interface EnviadorNotificaciones {
+  enviar(idEvento: number, n: Notificacion): Promise<void>; // idempotente por (evento, cliente, asunto)
+  bandeja(idCliente: number): Promise<unknown[]>;
+  marcarLeida(idNotificacion: number, idCliente: number): Promise<boolean>;
+}
 export type Publicar = (tipo: string, datos: unknown, actor: Actor | null) => Promise<number>;
 
 const PERSONAL_CONSULTA = ['asesor', 'gerente', 'cajero', 'analista', 'oficial_riesgos', 'auditor', 'director_fin'] as const;
 
-export function crearCasosClientes(dep: { repo: RepositorioClientes; publicar: Publicar }) {
-  const { repo, publicar } = dep;
+export function crearCasosClientes(dep: { repo: RepositorioClientes; publicar: Publicar; enviador: EnviadorNotificaciones }) {
+  const { repo, publicar, enviador } = dep;
 
   async function buscarCliente(id: number): Promise<Cliente> {
     const c = await repo.obtener(id);
@@ -113,5 +121,24 @@ export function crearCasosClientes(dep: { repo: RepositorioClientes; publicar: P
     },
 
     estadisticas: () => repo.estadisticas(),
+
+    /** Consumidor del bus: avisa al cliente de los movimientos y decisiones que lo afectan. */
+    async notificar(e: Evento) {
+      for (const n of notificacionesDe(e.tipo, e.datos)) {
+        if (await repo.obtener(n.id_cliente)) await enviador.enviar(e.id, n);
+      }
+    },
+
+    async notificaciones(actor: Actor, idCliente: number) {
+      exigirRol(actor, 'cliente', 'asesor', 'gerente', 'auditor');
+      const id = actor.rol === 'cliente' ? actor.id_cliente! : idCliente;
+      return enviador.bandeja(id);
+    },
+
+    async marcarLeida(actor: Actor, idNotificacion: number) {
+      exigirRol(actor, 'cliente');
+      if (!(await enviador.marcarLeida(idNotificacion, actor.id_cliente!))) throw new ErrorNegocio('La notificación no existe', 404);
+      return { leida: true };
+    },
   };
 }

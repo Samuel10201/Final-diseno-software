@@ -132,6 +132,7 @@ function Evaluacion({ solicitud, alCambiar }: { solicitud: any; alCambiar: () =>
 function Cartera() {
   const cartera = useCarga<any>(() => api('/colocacion/cartera'));
   const r = cartera.datos?.resumen ?? {};
+  const envio = useAccion();
   return (
     <>
       <Aviso mensaje={cartera.error} />
@@ -140,7 +141,10 @@ function Cartera() {
           <Cifra key={cal} titulo={`Calificación ${cal}`} valor={pesos(r[cal]?.saldo ?? 0)} detalle={`${r[cal]?.creditos ?? 0} créditos`} />
         ))}
       </div>
-      <Tarjeta titulo="Créditos vigentes" detalle="Días de mora según la cuota vencida más antigua; calificación con la escala de la Superfinanciera (simplificada)">
+      <Tarjeta titulo="Créditos vigentes" detalle="Días de mora según la cuota vencida más antigua; calificación con la escala de la Superfinanciera (simplificada)"
+        accion={<button disabled={envio.ocupado} onClick={() => envio.ejecutar(() => api('/colocacion/cobranza/recordatorios', 'POST'),
+          (x: any) => `${x.recordatorios} recordatorios de pago enviados por SMS`)}>Enviar recordatorios de cobranza</button>}>
+        <Aviso mensaje={envio.mensaje} />
         <Tabla filas={cartera.datos?.creditos} vacio="Sin créditos vigentes" columnas={[
           { titulo: 'Crédito', valor: (c: any) => c.numero },
           { titulo: 'Cliente', valor: (c: any) => `#${c.id_cliente}` },

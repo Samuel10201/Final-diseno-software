@@ -201,6 +201,19 @@ export function crearCasosColocacion(dep: { repo: RepositorioColocacion; ext: Ex
       return { creditos: filas.sort((a, b) => b.dias_mora - a.dias_mora), resumen };
     },
 
+    /** UC-011: recordatorio de pago a cada cliente con cuotas vencidas (lo envía Clientes por SMS). */
+    async enviarRecordatorios(actor: Actor) {
+      exigirRol(actor, 'analista', 'gerente');
+      const { creditos } = await this.cartera(actor);
+      const enMora = creditos.filter((c) => c.dias_mora > 0);
+      for (const c of enMora) {
+        await publicar('cobranza.recordatorio', {
+          id_credito: c.id_credito, id_cliente: c.id_cliente, numero: c.numero, dias_mora: c.dias_mora, cuotas_vencidas: c.cuotas_vencidas,
+        }, actor);
+      }
+      return { recordatorios: enMora.length };
+    },
+
     estadisticas: () => repo.estadisticas(),
   };
 }

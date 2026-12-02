@@ -7,7 +7,9 @@ import { Aviso, Campo, Cifra, EstadoDe, Pestanas, Tabla, Tarjeta, etiqueta, fech
 type Cuenta = { id_cuenta: number; numero: string; tipo: string; saldo: number; estado: string; ciudad: string };
 
 export default function MisProductos({ usuario }: { usuario: Usuario }) {
-  const [pestana, setPestana] = useState<'cuentas' | 'mover' | 'cdt' | 'creditos'>('cuentas');
+  const [pestana, setPestana] = useState<'cuentas' | 'mover' | 'cdt' | 'creditos' | 'avisos'>('cuentas');
+  const avisos = useCarga<any[]>(() => api('/clientes/notificaciones'), [pestana]);
+  const sinLeer = (avisos.datos ?? []).filter((n) => !n.leida).length;
   const [canal, setCanal] = useState(canalActual());
   const canales = useCarga<any[]>(() => api('/operaciones/canales'));
   const cuentas = useCarga<Cuenta[]>(() => api('/captacion/cuentas'));
@@ -40,12 +42,14 @@ export default function MisProductos({ usuario }: { usuario: Usuario }) {
         })()}
       </div>
       <Pestanas activa={pestana} cambiar={setPestana}
-        opciones={[['cuentas', 'Cuentas y movimientos'], ['mover', 'Transferir y pagar'], ['cdt', 'CDT'], ['creditos', 'Créditos']]} />
+        opciones={[['cuentas', 'Cuentas y movimientos'], ['mover', 'Transferir y pagar'], ['cdt', 'CDT'], ['creditos', 'Créditos'],
+          ['avisos', `Notificaciones${sinLeer ? ` (${sinLeer})` : ''}`]]} />
       <Aviso mensaje={cuentas.error} />
       {pestana === 'cuentas' && <Cuentas cuentas={cuentas.datos} alAbrir={refrescar} usuario={usuario} />}
       {pestana === 'mover' && <Mover cuentas={cuentas.datos ?? []} alTerminar={refrescar} />}
       {pestana === 'cdt' && <Cdts cuentas={cuentas.datos ?? []} cdts={cdts.datos} alTerminar={refrescar} />}
       {pestana === 'creditos' && <Creditos cuentas={cuentas.datos ?? []} creditos={creditos.datos} alTerminar={refrescar} />}
+      {pestana === 'avisos' && <Avisos avisos={avisos.datos} alLeer={avisos.recargar} />}
     </>
   );
 }
@@ -299,5 +303,21 @@ function Creditos({ cuentas, creditos, alTerminar }: { cuentas: Cuenta[]; credit
         </Tarjeta>
       </div>
     </div>
+  );
+}
+
+/** Notificaciones por SMS y correo (simuladas: en producción salen por Amazon SNS y SES). */
+function Avisos({ avisos, alLeer }: { avisos: any[] | null; alLeer: () => void }) {
+  return (
+    <Tarjeta titulo="Notificaciones" detalle="Mensajes enviados por SMS y correo electrónico (simulados en el prototipo)">
+      <Tabla filas={avisos} vacio="No tiene notificaciones" columnas={[
+        { titulo: 'Fecha', valor: (n: any) => fechaHora(n.fecha) },
+        { titulo: 'Medio', valor: (n: any) => (n.canal === 'sms' ? 'SMS' : 'Correo') },
+        { titulo: 'Asunto', valor: (n: any) => (n.leida ? n.asunto : <strong>{n.asunto}</strong>) },
+        { titulo: 'Mensaje', valor: (n: any) => n.mensaje },
+        { titulo: '', valor: (n: any) => !n.leida && (
+          <button className="enlace" onClick={async () => { await api(`/clientes/notificaciones/${n.id_notificacion}`, 'PATCH'); alLeer(); }}>Marcar leída</button>) },
+      ]} />
+    </Tarjeta>
   );
 }

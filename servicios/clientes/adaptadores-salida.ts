@@ -1,7 +1,7 @@
 // Adaptador de salida de Clientes (CRM): repositorio en PostgreSQL (esquema "clientes").
 // El archivo de cada documento iría a S3; aquí se guarda su ruta.
 import type { Bd } from '../compartido/bd.ts';
-import type { RepositorioClientes } from './casos-uso.ts';
+import type { EnviadorNotificaciones, RepositorioClientes } from './casos-uso.ts';
 
 export const DDL = `
 CREATE SCHEMA IF NOT EXISTS clientes;
@@ -35,6 +35,17 @@ CREATE TABLE IF NOT EXISTS clientes.documento_expediente (
   nombre VARCHAR(120) NOT NULL,
   ruta_s3 VARCHAR(200) NOT NULL,
   fecha TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS clientes.notificacion (
+  id_notificacion SERIAL PRIMARY KEY,
+  id_cliente INT NOT NULL REFERENCES clientes.cliente(id_cliente),
+  id_evento BIGINT NOT NULL,
+  canal VARCHAR(10) NOT NULL,
+  asunto VARCHAR(100) NOT NULL,
+  mensaje VARCHAR(300) NOT NULL,
+  leida BOOLEAN NOT NULL DEFAULT false,
+  fecha TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (id_evento, id_cliente, asunto)
 );`;
 
 const ESTADO_KYC = `COALESCE((SELECT v.resultado FROM clientes.vinculacion_kyc v WHERE v.id_cliente = c.id_cliente
@@ -79,5 +90,22 @@ export function crearRepositorio(bd: Bd): RepositorioClientes {
       por_ciudad: await bd.consulta('SELECT ciudad, count(*)::int AS cantidad FROM clientes.cliente GROUP BY ciudad ORDER BY cantidad DESC'),
       kyc: await bd.consulta(`SELECT ${ESTADO_KYC} AS estado, count(*)::int AS cantidad FROM clientes.cliente c GROUP BY 1`),
     }),
+  };
+}
+
+/**
+ * Envío de notificaciones. En producción el SMS sale por Amazon SNS y el correo por Amazon SES;
+ * en el prototipo el envío queda en la tabla notificacion, que el cliente ve en el portal.
+ */
+export function crearEnviador(bd: Bd): EnviadorNotificaciones {
+  return {
+    enviar: async (idEvento, n) => {
+      await bd.consulta(
+        `INSERT INTO clientes.notificacion (id_cliente, id_evento, canal, asunto, mensaje) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id_evento, id_cliente, asunto) DO NOTHING`, [n.id_cliente, idEvento, n.canal, n.asunto, n.mensaje.slice(0, 300)]);
+    },
+    bandeja: (id) => bd.consulta('SELECT * FROM clientes.notificacion WHERE id_cliente = $1 ORDER BY id_notificacion DESC LIMIT 100', [id]),
+    marcarLeida: async (idN, idCliente) => (await bd.consulta(
+      'UPDATE clientes.notificacion SET leida = true WHERE id_notificacion = $1 AND id_cliente = $2 RETURNING 1', [idN, idCliente])).length > 0,
   };
 }
