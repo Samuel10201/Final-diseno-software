@@ -80,7 +80,7 @@ const AVISOS_TRANSACCION: Record<string, { lado: 'origen' | 'destino'; canal: Ca
     { lado: 'origen', canal: 'sms', asunto: 'Transferencia enviada', texto: (v) => `Transfirió ${v} desde su cuenta.` },
     { lado: 'destino', canal: 'correo', asunto: 'Transferencia recibida', texto: (v) => `Recibió una transferencia por ${v}.` },
   ],
-  pago_recaudo: [{ lado: 'origen', canal: 'correo', asunto: 'Pago realizado', texto: (v, d) => `Pagó ${v} a ${String(d.convenio ?? 'un convenio').replace(/.$/, '')}.` }],
+  pago_recaudo: [{ lado: 'origen', canal: 'correo', asunto: 'Pago realizado', texto: (v, d) => `Pagó ${v} a ${String(d.convenio ?? 'un convenio').replace(/\.$/, '')}.` }],
   desembolso: [{ lado: 'destino', canal: 'sms', asunto: 'Crédito desembolsado', texto: (v) => `Desembolsamos ${v} de su crédito en su cuenta.` }],
   pago_cuota: [{ lado: 'origen', canal: 'correo', asunto: 'Cuota pagada', texto: (v, d) => `Pagó ${v} de la cuota ${d.detalle?.numero_cuota ?? ''} de su crédito.` }],
   constitucion_cdt: [{ lado: 'origen', canal: 'correo', asunto: 'CDT constituido', texto: (v) => `Constituyó un CDT por ${v}.` }],
